@@ -40,4 +40,45 @@ bad_input <- try(simulate_measles(c("64" = 100), initial_infectious = 1),
 stopifnot(inherits(bad_input, "try-error"))
 stopifnot(inherits(try(simulate_measles(c("young" = 100)), silent = TRUE),
                    "try-error"))
+
+population <- c("64" = 100, "63" = 100, "30" = 100)
+set.seed(123)
+seed_before <- .Random.seed
+deterministic <- simulate_measles_deterministic(
+  population, days = 2, initial_infectious = 5, immunity_1957 = 0.5)
+stopifnot(identical(seed_before, .Random.seed))
+set.seed(456)
+stopifnot(identical(deterministic, simulate_measles_deterministic(
+  population, days = 2, initial_infectious = 5, immunity_1957 = 0.5)))
+initial <- deterministic[deterministic$day == 0, ]
+expected_susceptible <- c(0, 50, 3)
+expected_infectious <- 5 * expected_susceptible / sum(expected_susceptible)
+stopifnot(isTRUE(all.equal(initial$I, expected_infectious)),
+          isTRUE(all.equal(initial$S, expected_susceptible - expected_infectious)),
+          all(initial$E == 0),
+          isTRUE(all.equal(initial$R, unname(population) - expected_susceptible)))
+
+day1 <- deterministic[deterministic$day == 1, ]
+day2 <- deterministic[deterministic$day == 2, ]
+recovery_probability <- -expm1(-1 / 7)
+progression_probability <- -expm1(-1 / 8)
+expected_exposures <- initial$S * -expm1(-15 * recovery_probability * 5 / 300)
+stopifnot(isTRUE(all.equal(day1$new_exposures, expected_exposures)),
+          all(day1$new_infectious == 0),
+          isTRUE(all.equal(day1$I, initial$I * (1 - recovery_probability))),
+          isTRUE(all.equal(day2$new_infectious, day1$E * progression_probability)),
+          all(deterministic$S >= 0 & deterministic$E >= 0 &
+                deterministic$I >= 0 & deterministic$R >= 0),
+          isTRUE(all.equal(deterministic$S + deterministic$E +
+                             deterministic$I + deterministic$R,
+                           rep(unname(population), 3))))
+
+no_cases <- simulate_measles_deterministic(c("64" = 100), days = 2,
+                                           initial_infectious = 0)
+stopifnot(all(no_cases$I == 0), all(no_cases$E == 0),
+          all(no_cases$new_exposures == 0),
+          inherits(try(simulate_measles_deterministic(
+            c("64" = 100), initial_infectious = 1), silent = TRUE), "try-error"),
+          inherits(try(simulate_measles_deterministic(
+            c("young" = 100)), silent = TRUE), "try-error"))
 cat("All model tests passed\n")
