@@ -1,7 +1,7 @@
-# Stochastic measles model
+# Measles models
 
-This dependency-free R model simulates daily measles transmission in an
-age-structured population. It is an exploratory model, not a forecast.
+These dependency-free R models simulate daily measles transmission in an
+age-structured population. They are exploratory models, not forecasts.
 
 ## Run
 
@@ -23,6 +23,18 @@ susceptible, exposed (infected but not infectious), infectious, and immune
 (initially immune or recovered); incidence columns count transitions on that
 day. Day 0 includes the seeded infectious people, not new transitions. Use
 different random seeds and repeat simulations to assess stochastic variation.
+
+For the deterministic counterpart, use the same arguments and output format:
+
+```r
+deterministic <- simulate_measles_deterministic(days = 90)
+```
+
+It uses expected immune and susceptible counts and allocates initial infections
+proportionally among susceptible age groups. Daily transitions are the expected
+counts for the current state, so counts can be fractional. It does not use or
+modify the random seed. Because transmission is nonlinear, its trajectory is
+not necessarily the average of stochastic simulations.
 
 Run the checks with `Rscript tests/test_model.R`.
 
@@ -58,8 +70,10 @@ vaccination schedules, waning, and natural immunity after 1956 are not modeled.
 
 ## Transmission assumptions
 
-The model uses binomial daily transitions in a closed SEIR population, with
-homogeneous mixing across ages. The force of infection is
+The stochastic model uses binomial daily transitions in a closed SEIR
+population, with homogeneous mixing across ages. The deterministic model
+uses the corresponding expected transitions in the same discrete-time model.
+The force of infection is
 `R0 * (1 - exp(-1 / infectious_days)) * I / N` per day. Exposed and infectious
 people progress with daily probabilities `1 - exp(-1 / latent_days)` and
 `1 - exp(-1 / infectious_days)`, respectively; new exposures cannot progress
@@ -68,5 +82,7 @@ period = 7 days. These are illustrative parameters, not a fitted model.
 Age-specific contact patterns, births, deaths, migration, aging and vaccination
 over time are not included. Cohort immunity and ages are fixed at simulation
 start, so long simulations should be interpreted with particular caution.
-The initial infectious cases are sampled from the initially susceptible
-population; the model errors if too few susceptible people are sampled.
+The stochastic model samples initial infectious cases from the initially
+susceptible population and errors if too few susceptible people are sampled.
+The deterministic model errors if its expected susceptible population is
+smaller than the requested number of initial infectious cases.
