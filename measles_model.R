@@ -39,6 +39,21 @@ simulate_measles <- function(population = us_age_population(), start_year = 2020
                              days = 365, initial_infectious = 10, R0 = 15,
                              latent_days = 8, infectious_days = 7,
                              immunity_1957 = 0.93) {
+  .simulate_measles(population, start_year, days, initial_infectious, R0,
+                    latent_days, infectious_days, immunity_1957, FALSE)
+}
+
+simulate_measles_deterministic <- function(
+    population = us_age_population(), start_year = 2020,
+    days = 365, initial_infectious = 10, R0 = 15,
+    latent_days = 8, infectious_days = 7, immunity_1957 = 0.93) {
+  .simulate_measles(population, start_year, days, initial_infectious, R0,
+                    latent_days, infectious_days, immunity_1957, TRUE)
+}
+
+.simulate_measles <- function(population, start_year, days, initial_infectious,
+                              R0, latent_days, infectious_days, immunity_1957,
+                              deterministic) {
   scalar_whole <- function(x, minimum) {
     length(x) == 1L && is.numeric(x) && is.finite(x) &&
       x >= minimum && x == floor(x)
@@ -65,20 +80,34 @@ simulate_measles <- function(population = us_age_population(), start_year = 2020
 
   birth_year <- start_year - ages
   immunity <- cohort_immunity(birth_year, immunity_1957)
-  susceptible <- rbinom(length(population), population, 1 - immunity)
+  susceptible <- if (deterministic) {
+    population * (1 - immunity)
+  } else {
+    rbinom(length(population), population, 1 - immunity)
+  }
   if (initial_infectious > sum(susceptible)) {
-    stop("initial_infectious exceeds the sampled susceptible population")
+    stop(if (deterministic) {
+      "initial_infectious exceeds the expected susceptible population"
+    } else {
+      "initial_infectious exceeds the sampled susceptible population"
+    })
   }
   infectious <- numeric(length(population))
-  remaining_cases <- initial_infectious
-  remaining_population <- sum(susceptible)
-  for (i in seq_along(susceptible)) {
-    if (remaining_cases > 0) {
-      infectious[i] <- rhyper(1, susceptible[i],
-                              remaining_population - susceptible[i], remaining_cases)
-      remaining_cases <- remaining_cases - infectious[i]
+  if (deterministic) {
+    if (initial_infectious > 0) {
+      infectious <- initial_infectious * susceptible / sum(susceptible)
     }
-    remaining_population <- remaining_population - susceptible[i]
+  } else {
+    remaining_cases <- initial_infectious
+    remaining_population <- sum(susceptible)
+    for (i in seq_along(susceptible)) {
+      if (remaining_cases > 0) {
+        infectious[i] <- rhyper(1, susceptible[i],
+                                remaining_population - susceptible[i], remaining_cases)
+        remaining_cases <- remaining_cases - infectious[i]
+      }
+      remaining_population <- remaining_population - susceptible[i]
+    }
   }
   susceptible <- susceptible - infectious
   exposed <- numeric(length(population))
@@ -92,9 +121,15 @@ simulate_measles <- function(population = us_age_population(), start_year = 2020
     new_exposures <- new_infectious <- numeric(length(population))
     if (day > 0) {
       force <- beta * sum(infectious) / sum(population)
-      new_exposures <- rbinom(length(population), susceptible, -expm1(-force))
-      new_infectious <- rbinom(length(population), exposed, progression_probability)
-      new_recoveries <- rbinom(length(population), infectious, recovery_probability)
+      if (deterministic) {
+        new_exposures <- susceptible * -expm1(-force)
+        new_infectious <- exposed * progression_probability
+        new_recoveries <- infectious * recovery_probability
+      } else {
+        new_exposures <- rbinom(length(population), susceptible, -expm1(-force))
+        new_infectious <- rbinom(length(population), exposed, progression_probability)
+        new_recoveries <- rbinom(length(population), infectious, recovery_probability)
+      }
       susceptible <- susceptible - new_exposures
       exposed <- exposed + new_exposures - new_infectious
       infectious <- infectious + new_infectious - new_recoveries
