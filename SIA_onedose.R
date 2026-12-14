@@ -17,6 +17,10 @@ r_age <- 3 * n_age + s_age
 juveniles <- which(age_upper <= 20)
 adults <- which(age_lower >= 20)
 
+e_age
+i_age
+r_age
+
 beta_mat <- matrix(0.005, nrow = n_age, ncol = n_age)
 beta_mat[juveniles, juveniles] <- 0.02
 beta_mat[adults, adults] <- 0.01
@@ -139,7 +143,7 @@ stopifnot(
   sia_min_age <= sia_max_age
 )
 
-# Create a vector of vaccination coverage rates by age group
+# # Create a vector of vaccination coverage rates by age group
 sia_coverage <- rep(0, n_age)
 sia_coverage[
   age_lower >= sia_min_age & age_upper <= sia_max_age
@@ -147,8 +151,8 @@ sia_coverage[
 
 vaccination_params <- list(
   beta_mat = beta_mat,
-  progression = 365 / 8,
-  recovery = 365 / 7,
+  progression = 10,
+  recovery = 10,
   births = 100,
   aging_mat = aging_mat,
   s_index = s_age,
