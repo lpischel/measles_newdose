@@ -5,37 +5,57 @@ library(tibble)
 
 theme_set (theme_minimal())
 
-age_upper <- c(seq(1, 20), seq(25, 65, by = 5), 80)
+# The 68+ table group is represented through the model's existing age-80 cap.
+age_upper <- c(1, 2, 5, 18, 38, 57, 68, 80)
 age_lower <- c(0, head(age_upper, -1))
 age_width <- age_upper - age_lower
 n_age <- length(age_upper)
+age_groups <- c("<1", "1", "2–4", "5–17", "18–37", "38–56", "57–67", "68+")
+
+population_by_age <- c(
+  3618898, 3642657, 11230312, 53529481,
+  92584081, 79609846, 45171283, 52398299
+)
+table_susceptible_by_age <- c(
+  3618898, 1101904, 1830541, 3757770,
+  7406726, 5572689, 2258564, 523983
+)
+recovered_by_age <- population_by_age - table_susceptible_by_age
 
 s_age <- seq_len(n_age)
 e_age <- n_age + s_age
 i_age <- 2 * n_age + s_age
 r_age <- 3 * n_age + s_age
-juveniles <- which(age_upper <= 20)
-adults <- which(age_lower >= 20)
+juveniles <- which(age_upper <= 18)
+adults <- which(age_lower >= 18)
 
 e_age
 i_age
 r_age
 
-beta_mat <- matrix(0.005, nrow = n_age, ncol = n_age)
-beta_mat[juveniles, juveniles] <- 0.02
-beta_mat[adults, adults] <- 0.01
+# Scale rates from the worksheet's former 8,001-person initial population.
+reference_population <- 8001
+population_scale <- sum(population_by_age) / reference_population
+beta_mat <- matrix(0.005 / population_scale, nrow = n_age, ncol = n_age)
+beta_mat[juveniles, juveniles] <- 0.02 / population_scale
+beta_mat[adults, adults] <- 0.01 / population_scale
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
   1 / head(age_width, -1)
 
-# Use the initial conditions from the heterogeneity and age-structure worksheet.
-# Susceptible children and older adults; immune adults aged 20–45.
+# Preserve the worksheet's one infectious seed and count it within the
+# susceptible total for its age group.
+initial_infectious_by_age <- numeric(n_age)
+initial_infectious_by_age[6] <- 1
+initial_susceptible_by_age <- table_susceptible_by_age
+initial_susceptible_by_age[6] <- initial_susceptible_by_age[6] - 1
+
 initial_age <- c(
-  S = c(rep(100, 20), rep(0, 5), rep(200, 5)),
+  S = initial_susceptible_by_age,
   E = rep(0, n_age),
-  I = c(rep(0, 25), 1, rep(0, 4)),
-  R = c(rep(0, 20), rep(1000, 5), rep(0, 5))
+  I = initial_infectious_by_age,
+  R = recovered_by_age
 )
 
 
@@ -153,7 +173,7 @@ vaccination_params <- list(
   beta_mat = beta_mat,
   progression = 10,
   recovery = 10,
-  births = 100,
+  births = 100 * population_scale,
   aging_mat = aging_mat,
   s_index = s_age,
   e_index = e_age,
@@ -356,31 +376,21 @@ routine_and_sia <- simulate_age_vaccination(
 )
 
 
-# The display groups aggregate existing model bands; they do not change ageing.
-plot_age_groups <- list(
-  "0–1" = 1,
-  "1–2" = 2,
-  "2–3" = 3,
-  "3–4" = 4,
-  "4–5" = 5,
-  "5–10" = 6:10,
-  "10–15" = 11:15,
-  "15+" = 16:n_age
-)
+# Display each model band using its source table's age-group label.
+plot_age_groups <- setNames(as.list(seq_len(n_age)), age_groups)
 
-#' Summarise infectious counts for the displayed age groups
+#' Summarise infectious counts for the table's age groups
 #'
-#' Show one-year bands below age 5, five-year bands from 5 to 15, and
-#' a final 15+ group. Counts are currently infectious people, not new cases.
+#' Counts are currently infectious people, not new cases.
 #'
 #' @param solution Simulation matrix returned by simulate_age_vaccination(),
 #'   with time in the first column and state counts in the remaining columns.
 #' @param scenario Single character label identifying the vaccination
 #'   strategy, for example "Routine only" or "Routine + SIA".
 #'
-#' @details Uses the worksheet's i_age indices and plot_age_groups list.
-#'   Age ranges include their lower boundary and exclude their upper boundary.
-#'   The 15+ group includes all remaining model bands, through age 80.
+#' @details Uses the model's i_age indices and plot_age_groups list. Age ranges
+#'   include their lower boundary and exclude their upper boundary. The 68+
+#'   table group is represented by the model's 68–80 band.
 #' @return Long-format data frame with columns time (years), infectious
 #'   (total count), age_group (ordered factor), and scenario.
 infectious_by_age <- function(solution, scenario) {
@@ -453,7 +463,7 @@ ggplot(
 
 initial_sia_params <- vaccination_params 
 initial_sia_params$sia_coverage[
-  age_lower >=0 & age_upper <=15
+  age_lower >= 0 & age_upper <= 18
 ] <- 0.8
 
 # apply initial campgian once before eith simulation
@@ -501,7 +511,7 @@ ggplot(
     )
   ) +
   labs(
-    subtitle = "Both strategies begin with an 80% SIA for ages 0–15",
+    subtitle = "Both strategies begin with an 80% SIA for ages 0–17",
     x = "Years since simulation start",
     y = "Number infectious",
     colour = "Vaccination strategy",
