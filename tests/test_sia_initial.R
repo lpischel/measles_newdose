@@ -2,7 +2,7 @@ expressions <- parse("SIA_onedose.R")
 for (expr in expressions) {
   if (is.call(expr) && identical(expr[[1]], as.name("<-"))) {
     eval(expr)
-    if (identical(expr[[2]], as.name("initial_age"))) break
+    if (identical(expr[[2]], as.name("vaccination_params"))) break
   }
 }
 
@@ -25,6 +25,13 @@ stopifnot(
   isTRUE(all.equal(unname(initial_age[s_age] + initial_age[e_age] +
                             initial_age[i_age] + initial_age[r_age]),
                    population_by_age)),
-  sum(initial_age[i_age]) == 1
+  sum(initial_age[i_age]) == 1,
+  isTRUE(all.equal(vaccination_params$progression, 365.25 / 10)),
+  isTRUE(all.equal(vaccination_params$recovery, 365.25 / 8)),
+  abs(max(Mod(eigen(
+    diag(population_by_age) %*% vaccination_params$beta_mat /
+      vaccination_params$recovery,
+    only.values = TRUE
+  )$values)) - 15) < 1e-10
 )
 cat("SIA initial population tests passed\n")

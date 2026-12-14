@@ -38,13 +38,26 @@ e_age
 i_age
 r_age
 
-# Scale rates from the worksheet's former 8,001-person initial population.
+# Keep the birth flow scaled from the worksheet's former 8,001-person
+# population, while calibrating transmission to this model's full population.
 reference_population <- 8001
 population_scale <- sum(population_by_age) / reference_population
 
-beta_mat <- matrix(0.005 / population_scale, n_age, n_age)
-beta_mat[juveniles, juveniles] <- 0.02 / population_scale
-beta_mat[adults, adults] <- 0.01 / population_scale
+days_per_year <- 365.25
+measles_R0 <- 15
+latent_period_days <- 10
+infectious_period_days <- 8
+progression <- days_per_year / latent_period_days
+recovery <- days_per_year / infectious_period_days
+transmission_rate <- measles_R0 * recovery
+
+# Frequency-dependent homogeneous mixing gives the target R0 at the
+# disease-free equilibrium. Age groups affect susceptibility, not contacts.
+beta_mat <- matrix(
+  transmission_rate / sum(population_by_age),
+  nrow = n_age,
+  ncol = n_age
+)
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
@@ -176,8 +189,8 @@ sia_coverage[
 
 vaccination_params <- list(
   beta_mat = beta_mat,
-  progression = 10,
-  recovery = 10,
+  progression = progression,
+  recovery = recovery,
   births = 100 * population_scale,
   aging_mat = aging_mat,
   s_index = s_age,

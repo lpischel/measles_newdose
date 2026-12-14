@@ -86,3 +86,10 @@ The stochastic model samples initial infectious cases from the initially
 susceptible population and errors if too few susceptible people are sampled.
 The deterministic model errors if its expected susceptible population is
 smaller than the requested number of initial infectious cases.
+
+`SIA_onedose.R` is a separate age-grouped SEIR vaccination scenario. Its
+transmission parameters use a 10-day latent period, an 8-day infectious
+period, and a target basic reproduction number of 15, converted to annual
+rates for its year-based simulation. Its current transmission assumption is
+homogeneous mixing: age groups affect susceptibility but do not have distinct
+contact rates.
