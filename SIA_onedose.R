@@ -11,8 +11,9 @@ age_width <- age_upper - age_lower
 n_age <- length(age_upper)
 
 s_age <- seq_len(n_age)
-i_age <- n_age + s_age
-r_age <- 2 * n_age + s_age
+e_age <- n_age + s_age
+i_age <- 2 * n_age + s_age
+r_age <- 3 * n_age + s_age
 juveniles <- which(age_upper <= 20)
 adults <- which(age_lower >= 20)
 
@@ -28,26 +29,28 @@ aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
 # Susceptible children and older adults; immune adults aged 20–45.
 initial_age <- c(
   S = c(rep(100, 20), rep(0, 5), rep(200, 5)),
+  E = rep(0, n_age),
   I = c(rep(0, 25), 1, rep(0, 4)),
   R = c(rep(0, 20), rep(1000, 5), rep(0, 5))
 )
 
 
-#' Calculate rates of change in the age-structured SIR model
+#' Calculate rates of change in the age-structured SEIR model
 #'
-#' Describe transmission, recovery, ageing, and births between campaigns.
-#' Routine vaccination directs immunised births into R rather than S.
-#' R represents immunity from either recovery or vaccination.
+#' Describe transmission, latent progression, recovery, ageing, and births
+#' between campaigns. Routine vaccination directs immunised births into R
+#' rather than S. R represents immunity from either recovery or vaccination.
 #'
 #' @param t Current simulation time in years, supplied by deSolve.
 #'   The rates do not depend explicitly on time.
 #' @param x Numeric vector of population counts, ordered as all susceptible
-#'   age bands, then all infectious age bands, then all immune age bands.
-#' @param p Parameter list containing s_index, i_index, and r_index (positions
-#'   of each state in x), beta_mat (transmission rates between age bands),
-#'   recovery (recovery rate per year), births (people born per year), and
-#'   aging_mat (rates of movement between age bands, including deaths), and
-#'   routine_coverage (the fraction of births successfully immunised).
+#'   age bands, then all exposed, infectious, and immune age bands.
+#' @param p Parameter list containing s_index, e_index, i_index, and r_index
+#'   (positions of each state in x), beta_mat (transmission rates between age
+#'   bands), progression (latent-to-infectious rate per year), recovery
+#'   (recovery rate per year), births (people born per year), aging_mat (rates
+#'   of movement between age bands, including deaths), and routine_coverage
+#'   (the fraction of births successfully immunised).
 #' @param ... Additional arguments accepted for compatibility with deSolve;
 #'   not used here.
 #'
@@ -58,15 +61,18 @@ initial_age <- c(
 age_vaccination_model <- function(t, x, p, ...) {
   # Unpack all states from the vector using the relevant indices
   s_index <- p[["s_index"]]
+  e_index <- p[["e_index"]]
   i_index <- p[["i_index"]]
   r_index <- p[["r_index"]]
   
   s <- x[s_index]
+  e <- x[e_index]
   i <- x[i_index]
   r <- x[r_index]
   
   # Unpack parameters
   beta_mat <- p[["beta_mat"]]
+  progression <- p[["progression"]]
   recovery <- p[["recovery"]]
   births <- p[["births"]]
   aging_mat <- p[["aging_mat"]]
@@ -75,7 +81,8 @@ age_vaccination_model <- function(t, x, p, ...) {
   lambda <- beta_mat %*% i
   
   dsdt <- -lambda * s + aging_mat %*% s
-  didt <- lambda * s + aging_mat %*% i - recovery * i
+  dedt <- lambda * s + aging_mat %*% e - progression * e
+  didt <- progression * e + aging_mat %*% i - recovery * i
   drdt <- aging_mat %*% r + recovery * i
   
   # Routine vaccination continues between and during campaigns and affects
@@ -84,7 +91,7 @@ age_vaccination_model <- function(t, x, p, ...) {
   drdt[1] <- drdt[1] + births * routine_coverage
   
   # Return the ODEs in a list
-  list(c(dsdt, didt, drdt))
+  list(c(dsdt, dedt, didt, drdt))
 }
 
 #' Apply one age-specific SIA campaign
@@ -96,7 +103,8 @@ age_vaccination_model <- function(t, x, p, ...) {
 #' @param t Campaign time in years, supplied by deSolve. The same coverage
 #'   is applied at every scheduled campaign, regardless of t.
 #' @param x Numeric vector of population counts immediately before the
-#'   campaign, ordered as susceptible, infectious, and immune age bands.
+#'   campaign, ordered as susceptible, exposed, infectious, and immune age
+#'   bands.
 #' @param p Parameter list containing s_index and r_index (positions of the
 #'   susceptible and immune age bands in x) and sia_coverage (one proportion
 #'   between 0 and 1 per age band; zero means that band is not targeted).
@@ -105,7 +113,6 @@ age_vaccination_model <- function(t, x, p, ...) {
 #'   campaign, with the same length and ordering as x.
 sia_event <- function(t, x, p) {
   s_index <- p[["s_index"]]
-  i_index <- p[["i_index"]]
   r_index <- p[["r_index"]]
   
   sia_coverage <- p[["sia_coverage"]]
@@ -140,10 +147,12 @@ sia_coverage[
 
 vaccination_params <- list(
   beta_mat = beta_mat,
-  recovery = 10,
+  progression = 365 / 8,
+  recovery = 365 / 7,
   births = 100,
   aging_mat = aging_mat,
   s_index = s_age,
+  e_index = e_age,
   i_index = i_age,
   r_index = r_age,
   routine_coverage = routine_coverage,
@@ -234,12 +243,12 @@ validate_vaccination_settings <- function(
 
 #' Simulate routine vaccination with optional SIA campaigns
 #'
-#' Validate the settings and solve the age-structured SIR model using
+#' Validate the settings and solve the age-structured SEIR model using
 #' deSolve. Routine vaccination operates throughout the simulation;
 #' scheduled SIAs are additional instantaneous events.
 #'
 #' @param y Initial numeric vector of population counts, ordered as all
-#'   susceptible age bands, then infectious age bands, then immune age bands.
+#'   susceptible, exposed, infectious, and immune age bands.
 #' @param p Parameter list used by age_vaccination_model() and sia_event(),
 #'   including routine_coverage and the age-specific sia_coverage vector.
 #' @param end_year Single positive, finite simulation duration in years.
