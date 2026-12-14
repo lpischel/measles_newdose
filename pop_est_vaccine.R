@@ -60,3 +60,6 @@ barplot(head(res$susceptible, -1) / 1e6, names.arg = head(res$bracket, -1),
         ylab = "Susceptible people (millions)", xlab = "Age",
         main = "Estimated measles-susceptible U.S. population, 2025",
         col = "#4C78A8", border = NA)
+
+
+res

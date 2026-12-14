@@ -36,9 +36,12 @@ i_age
 r_age
 
 # Scale rates from the worksheet's former 8,001-person initial population.
-beta_mat <- matrix(0.005 , nrow = n_age, ncol = n_age)
-beta_mat[juveniles, juveniles] <- 0.02 
-beta_mat[adults, adults] <- 0.01 
+reference_population <- 8001
+population_scale <- sum(population_by_age) / reference_population
+
+beta_mat <- matrix(0.005 / population_scale, n_age, n_age)
+beta_mat[juveniles, juveniles] <- 0.02 / population_scale
+beta_mat[adults, adults] <- 0.01 / population_scale
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
@@ -146,7 +149,7 @@ sia_event <- function(t, x, p) {
   x
 }
 
-end_year <- 10 # 15 years 
+end_year <- 5 # 5
 routine_coverage <- 0.1
 
 # Run SIA campaigns every 5 years until the end of the simulation
@@ -564,7 +567,8 @@ total_infectious_comparison$scenario <- factor(
 #   theme(legend.position = "top")
 # from https://training-measles-analytics.org/content/interactive-sessions/age-structured-interventions
 
-total_infectious_comparison
+
+# create total infections table
 
 
 
