@@ -153,8 +153,8 @@ routine_coverage <- 0.1
 # Run SIA campaigns every 5 years until the end of the simulation
 sia_years <- seq(3, end_year, by = 5)
 
-sia_min_age <- 0
-sia_max_age <- 5
+sia_min_age <- 38
+sia_max_age <- 68
 sia_target_coverage <- 0.7
 
 stopifnot(
