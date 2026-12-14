@@ -1,17 +1,19 @@
 
+# packages 
 library(deSolve)
 library(ggplot2)
 library(tibble)
 
 theme_set (theme_minimal())
 
-# The 68+ table group is represented through the model's existing age-80 cap.
+# create age groups by vaccination 
 age_upper <- c(1, 2, 5, 18, 38, 57, 68, 80)
 age_lower <- c(0, head(age_upper, -1))
 age_width <- age_upper - age_lower
 n_age <- length(age_upper)
 age_groups <- c("<1", "1", "2–4", "5–17", "18–37", "38–56", "57–67", "68+")
 
+# create US population from pop_set_vaccine
 population_by_age <- c(
   3618898, 3642657, 11230312, 53529481,
   92584081, 79609846, 45171283, 52398299
@@ -34,11 +36,9 @@ i_age
 r_age
 
 # Scale rates from the worksheet's former 8,001-person initial population.
-reference_population <- 8001
-population_scale <- sum(population_by_age) / reference_population
-beta_mat <- matrix(0.005 / population_scale, nrow = n_age, ncol = n_age)
-beta_mat[juveniles, juveniles] <- 0.02 / population_scale
-beta_mat[adults, adults] <- 0.01 / population_scale
+beta_mat <- matrix(0.005 , nrow = n_age, ncol = n_age)
+beta_mat[juveniles, juveniles] <- 0.02 
+beta_mat[adults, adults] <- 0.01 
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
@@ -57,7 +57,6 @@ initial_age <- c(
   I = initial_infectious_by_age,
   R = recovered_by_age
 )
-
 
 #' Calculate rates of change in the age-structured SEIR model
 #'
@@ -147,14 +146,14 @@ sia_event <- function(t, x, p) {
   x
 }
 
-end_year <- 15 # 15 years 
+end_year <- 10 # 15 years 
 routine_coverage <- 0.1
 
 # Run SIA campaigns every 5 years until the end of the simulation
 sia_years <- seq(3, end_year, by = 5)
 
-sia_min_age <- 0
-sia_max_age <- 5
+sia_min_age <- 38
+sia_max_age <- 57
 sia_target_coverage <- 0.7
 
 stopifnot(
