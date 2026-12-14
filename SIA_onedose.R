@@ -538,31 +538,31 @@ total_infectious_comparison$scenario <- factor(
     "Initial SIA + routine + SIA"
   )
 )
-
-ggplot(
-  total_infectious_comparison,
-  aes(time, infectious, colour = scenario)
-) +
-  geom_vline(
-    xintercept = sort(unique(c(0, sia_years))),
-    linetype = "dashed",
-    colour = "grey30"
-  ) +
-  geom_line(linewidth = 1.2) +
-  scale_colour_manual(
-    values = c(
-      "Routine only" = "#5B2C83",
-      "Routine + SIA" = "#17643A",
-      "Initial SIA + routine only" = "#D97706",
-      "Initial SIA + routine + SIA" = "#147D92"
-    )
-  ) +
-  labs(
-    x = "Years since simulation start",
-    y = "Total currently infectious individuals",
-    colour = "Vaccination strategy"
-  ) +
-  theme(legend.position = "top")
+# 
+# ggplot(
+#   total_infectious_comparison,
+#   aes(time, infectious, colour = scenario)
+# ) +
+#   geom_vline(
+#     xintercept = sort(unique(c(0, sia_years))),
+#     linetype = "dashed",
+#     colour = "grey30"
+#   ) +
+#   geom_line(linewidth = 1.2) +
+#   scale_colour_manual(
+#     values = c(
+#       "Routine only" = "#5B2C83",
+#       "Routine + SIA" = "#17643A",
+#       "Initial SIA + routine only" = "#D97706",
+#       "Initial SIA + routine + SIA" = "#147D92"
+#     )
+#   ) +
+#   labs(
+#     x = "Years since simulation start",
+#     y = "Total currently infectious individuals",
+#     colour = "Vaccination strategy"
+#   ) +
+#   theme(legend.position = "top")
 # from https://training-measles-analytics.org/content/interactive-sessions/age-structured-interventions
 
 total_infectious_comparison
