@@ -13,7 +13,7 @@ age_width <- age_upper - age_lower
 n_age <- length(age_upper)
 age_groups <- c("<1", "1", "2–4", "5–17", "18–37", "38–56", "57–67", "68+")
 
-# create US population from pop_set_vaccine
+# Scale the estimated US age distribution and susceptibility to 100,000 people.
 population_by_age <- c(
   3618898, 3642657, 11230312, 53529481,
   92584081, 79609846, 45171283, 52398299
@@ -22,6 +22,9 @@ table_susceptible_by_age <- c(
   3618898, 1101904, 1830541, 3757770,
   7406726, 5572689, 2258564, 523983
 )
+population_scaling_factor <- 100000 / sum(population_by_age)
+population_by_age <- population_by_age * population_scaling_factor
+table_susceptible_by_age <- table_susceptible_by_age * population_scaling_factor
 recovered_by_age <- population_by_age - table_susceptible_by_age
 
 s_age <- seq_len(n_age)
