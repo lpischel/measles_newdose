@@ -385,6 +385,19 @@ infectious_by_age <- function(solution, scenario) {
   do.call(rbind, group_data)
 }
 
+#' Summarise the total number of currently infectious people
+#'
+#' @param solution Simulation matrix returned by simulate_age_vaccination().
+#' @param scenario Single character label identifying the vaccination strategy.
+#' @return Data frame with time, total infectious count, and scenario.
+total_infectious <- function(solution, scenario) {
+  tibble(
+    time = solution[, "time"],
+    infectious = rowSums(solution[, 1 + i_age, drop = FALSE]),
+    scenario = scenario
+  )
+}
+
 vaccination_comparison <- rbind(
   infectious_by_age(routine_only, "Routine only"),
   infectious_by_age(routine_and_sia, "Routine + SIA")
@@ -430,7 +443,7 @@ ggplot(
 initial_sia_params <- vaccination_params 
 initial_sia_params$sia_coverage[
   age_lower >=0 & age_upper <=15
-]  <0.08
+] <- 0.8
 
 # apply initial campgian once before eith simulation
 initial_after_sia <-sia_event(0,initial_age, initial_sia_params)
@@ -482,6 +495,51 @@ ggplot(
     y = "Number infectious",
     colour = "Vaccination strategy",
     linetype = "Vaccination strategy"
+  ) +
+  theme(legend.position = "top")
+
+total_infectious_comparison <- rbind(
+  total_infectious(routine_only, "Routine only"),
+  total_infectious(routine_and_sia, "Routine + SIA"),
+  total_infectious(routine_only_initial_sia, "Initial SIA + routine only"),
+  total_infectious(
+    routine_and_sia_initial_sia,
+    "Initial SIA + routine + SIA"
+  )
+)
+
+total_infectious_comparison$scenario <- factor(
+  total_infectious_comparison$scenario,
+  levels = c(
+    "Routine only",
+    "Routine + SIA",
+    "Initial SIA + routine only",
+    "Initial SIA + routine + SIA"
+  )
+)
+
+ggplot(
+  total_infectious_comparison,
+  aes(time, infectious, colour = scenario)
+) +
+  geom_vline(
+    xintercept = sort(unique(c(0, sia_years))),
+    linetype = "dashed",
+    colour = "grey30"
+  ) +
+  geom_line(linewidth = 1.2) +
+  scale_colour_manual(
+    values = c(
+      "Routine only" = "#5B2C83",
+      "Routine + SIA" = "#17643A",
+      "Initial SIA + routine only" = "#D97706",
+      "Initial SIA + routine + SIA" = "#147D92"
+    )
+  ) +
+  labs(
+    x = "Years since simulation start",
+    y = "Total currently infectious individuals",
+    colour = "Vaccination strategy"
   ) +
   theme(legend.position = "top")
 # from https://training-measles-analytics.org/content/interactive-sessions/age-structured-interventions
