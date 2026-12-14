@@ -127,7 +127,7 @@ sia_event <- function(t, x, p) {
   x
 }
 
-end_year <- 100
+end_year <- 15 # 15 years 
 routine_coverage <- 0.1
 
 # Run SIA campaigns every 5 years until the end of the simulation
