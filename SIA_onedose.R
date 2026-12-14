@@ -325,11 +325,10 @@ simulate_age_vaccination <- function(
       p
     )
   }
-  
   solution
 }
 
-# Run both intervetnios scenarios from same initial population
+# Run both interventions scenarios from same initial population
 routine_only <- simulate_age_vaccination(
   initial_age,
   vaccination_params,
@@ -343,7 +342,6 @@ routine_and_sia <- simulate_age_vaccination(
   sia_years
 )
 
-library(tibble)
 
 # The display groups aggregate existing model bands; they do not change ageing.
 plot_age_groups <- list(
@@ -543,6 +541,8 @@ ggplot(
   ) +
   theme(legend.position = "top")
 # from https://training-measles-analytics.org/content/interactive-sessions/age-structured-interventions
+
+total_infectious_comparison
 
 
 
