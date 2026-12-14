@@ -18,7 +18,7 @@ labels <- c("<1",      # too young for MMR (first dose is due at 12-15 months)
             "2-4",     # 1 dose expected
             "5-17",    # 2 doses expected (school-entry requirement)
             "18-37",   # born 1989-2007: grew up with the 2-dose schedule
-            "35-56",   # born 1969-1989: mostly 1 dose, some catch-up
+            "38-56",   # born 1969-1989: mostly 1 dose, some catch-up
             "57-67",   # born 1957-1968: mix of early vaccine and natural infection
             "68+")     # born before 1957: presumed immune (CDC), via natural infection
 pop$bracket <- cut(pop$AGE, breaks = breaks, labels = labels, right = FALSE)
@@ -33,7 +33,7 @@ immune <- c(
   "2-4"   = 0.90 * eff1,                # ~90% have >=1 dose by age 2 (NIS-Child)
   "5-17"  = 0.925 * eff2 + 0.035 * eff1,# ~92.5% kindergarten 2-dose coverage; ~3.5% with 1 dose
   "18-37" = 0.92,                       # prelim parameters
-  "35-56" = 0.93,                       #  prelim parameters
+  "38-56" = 0.93,                       #  prelim parameters
   "57-67" = 0.95,                       #  prelim parameters
   "68+"   = 0.99                        # prelim parameters
 )
