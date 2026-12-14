@@ -36,9 +36,11 @@ i_age
 r_age
 
 # Scale rates from the worksheet's former 8,001-person initial population.
-beta_mat <- matrix(0.005 , nrow = n_age, ncol = n_age)
-beta_mat[juveniles, juveniles] <- 0.02 
-beta_mat[adults, adults] <- 0.01 
+reference_population <- 8001
+population_scale <- sum(population_by_age) / reference_population
+beta_mat <- matrix(0.005 / population_scale, nrow = n_age, ncol = n_age)
+beta_mat[juveniles, juveniles] <- 0.02 / population_scale
+beta_mat[adults, adults] <- 0.01 / population_scale
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
@@ -286,8 +288,10 @@ validate_vaccination_settings <- function(
 #'   Endpoint campaigns are applied explicitly: the first and last rows show
 #'   post-campaign counts when a campaign is scheduled at that endpoint.
 #'   Interior campaign rows show pre-campaign counts, following deSolve.
-#' @return A deSolve simulation matrix with a time column followed by
-#'   population counts in the same state order as y.
+#' @return A deSolve simulation matrix with a time column, population counts
+#'   in the same state order as y, and one cumulative new infection count per
+#'   age band. Counts are attributed to age at infection and exclude initial
+#'   exposed and infectious people.
 simulate_age_vaccination <- function(
     y,
     p,
@@ -316,6 +320,15 @@ simulate_age_vaccination <- function(
   if (0 %in% campaign_times) {
     y <- sia_event(0, y, p)
   }
+
+  incidence_names <- paste0("cumulative_infections_", seq_along(p$s_index))
+  y <- c(y, setNames(numeric(length(incidence_names)), incidence_names))
+
+  model_with_incidence <- function(t, x, p, ...) {
+    rates <- age_vaccination_model(t, x, p, ...)[[1]]
+    incidence <- as.vector((p$beta_mat %*% x[p$i_index]) * x[p$s_index])
+    list(c(rates, incidence))
+  }
   
   # Let deSolve handle only campaigns strictly inside the simulation window.
   interior_campaigns <- campaign_times[
@@ -330,7 +343,7 @@ simulate_age_vaccination <- function(
   solution <- deSolve::ode(
     y = y,
     times = times,
-    func = age_vaccination_model,
+    func = model_with_incidence,
     parms = p,
     events = events,
     method = "rk4",
@@ -537,6 +550,17 @@ total_infectious_comparison$scenario <- factor(
     "Initial SIA + routine + SIA"
   )
 )
+
+# New infections are counted in the age group occupied at infection.
+incidence_columns <- paste0("cumulative_infections_", seq_len(n_age))
+cumulative_infections_by_age <- data.frame(
+  age_group = age_groups,
+  routine_only = as.numeric(routine_only[nrow(routine_only), incidence_columns]),
+  routine_and_sia = as.numeric(
+    routine_and_sia[nrow(routine_and_sia), incidence_columns]
+  )
+)
+print(cumulative_infections_by_age, row.names = FALSE)
 # 
 # ggplot(
 #   total_infectious_comparison,

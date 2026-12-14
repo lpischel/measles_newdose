@@ -38,6 +38,17 @@ not necessarily the average of stochastic simulations.
 
 Run the checks with `Rscript tests/test_model.R`.
 
+## Age-specific SIA comparison
+
+`SIA_onedose.R` requires deSolve, ggplot2 and tibble. It prints
+`cumulative_infections_by_age`, comparing routine vaccination alone with routine
+vaccination plus SIA campaigns over the entire simulation. Counts are new
+infections (S to E), attributed to age at infection; they exclude people
+already infected at the start. They are not sums of the infectious prevalence
+snapshots in `total_infectious_comparison`.
+
+Run its checks with `Rscript tests/test_sia_onedose.R`.
+
 ## Population and immunity
 
 The default population has 100,000 people and an **illustrative**, approximate
