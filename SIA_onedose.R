@@ -154,11 +154,11 @@ sia_event <- function(t, x, p) {
   x
 }
 
-end_year <- 5 # 5
+end_year <- 180 / 365
 routine_coverage <- 0.1
 
-# Run SIA campaigns every 5 years until the end of the simulation
-sia_years <- seq(3, end_year, by = 5)
+# Schedule the SIA at day 0; simulation times are measured in years.
+sia_years <- 0
 
 sia_min_age <- 38
 sia_max_age <- 57
