@@ -23,9 +23,7 @@ beta_mat[adults, adults] <- 0.01
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
   1 / head(age_width, -1)
-
-# Use the initial conditions from the heterogeneity and age-structure worksheet.
-# Susceptible children and older adults; immune adults aged 20–45.
+# set S number 
 initial_age <- c(
   S = c(rep(100, 20), rep(0, 5), rep(200, 5)),
   I = c(rep(0, 25), 1, rep(0, 4)),

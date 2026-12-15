@@ -13,6 +13,7 @@ pop <- subset(pop, SEX == 0 & AGE != 999, select = c(AGE, POPESTIMATE2025))
 
 # Age brackets follow vaccination history (birth years are for ages on July 1, 2025)
 breaks <- c(0, 1, 2, 5, 18, 38, 57, 68, Inf)
+
 labels <- c("<1",      # too young for MMR (first dose is due at 12-15 months)
             "1",       # first dose being given during this year
             "2-4",     # 1 dose expected
@@ -32,9 +33,9 @@ immune <- c(
   "1"     = 0.75 * eff1,                # ~75% have had dose 1 at some point during age 1
   "2-4"   = 0.90 * eff1,                # ~90% have >=1 dose by age 2 (NIS-Child)
   "5-17"  = 0.925 * eff2 + 0.035 * eff1,# ~92.5% kindergarten 2-dose coverage; ~3.5% with 1 dose
-  "18-37" = 0.92,                       # prelim parameters
-  "38-56" = 0.93,                       #  prelim parameters
-  "57-67" = 0.95,                       #  prelim parameters
+  "18-37" = 0.925 * eff2 + 0.035 * eff1, # prelim parameters
+  "38-56" = 0.925 * eff1,                       #  prelim parameters 92.5% ppl with 1 dose
+  "57-67" = 0.925 * eff1,                       #  prelim parameters, 92.5% ppl with 1 dose
   "68+"   = 0.99                        # prelim parameters
 )
 

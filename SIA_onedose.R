@@ -3,6 +3,7 @@
 library(deSolve)
 library(ggplot2)
 library(tibble)
+library(tidyverse)
 
 theme_set (theme_minimal())
 
@@ -42,9 +43,10 @@ r_age
 reference_population <- 8001
 population_scale <- sum(population_by_age) / reference_population
 
-beta_mat <- matrix(0.005 / population_scale, n_age, n_age)
-beta_mat[juveniles, juveniles] <- 0.02 / population_scale
-beta_mat[adults, adults] <- 0.01 / population_scale
+beta_mat <- matrix(1.7/ population_scale, n_age, n_age) # measles beta ~ 1.87.day 
+#(R0 * 1/gamma)
+beta_mat[juveniles, juveniles] <- 2.0 / population_scale
+beta_mat[adults, adults] <- 1.6 / population_scale
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
@@ -177,7 +179,7 @@ sia_coverage[
 vaccination_params <- list(
   beta_mat = beta_mat,
   progression = 10,
-  recovery = 10,
+  recovery = 8,
   births = 100 * population_scale,
   aging_mat = aging_mat,
   s_index = s_age,
