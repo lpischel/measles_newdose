@@ -14,7 +14,7 @@ pop <- subset(pop, SEX == 0 & AGE != 999, select = c(AGE, POPESTIMATE2025))
 # Age brackets follow vaccination history (birth years are for ages on July 1, 2025)
 breaks <- c(1, 2, 5, 18, 38, 57, 68, Inf)
 
-labels <- c("0-6 months", "6-12 months",
+labels <- c("0-6m", "6-12m",
             "1",       # first dose being given during this year
             "2-4",     # 1 dose expected
             "5-17",    # 2 doses expected (school-entry requirement)
@@ -49,8 +49,10 @@ pop$bracket <- factor(pop$bracket, levels = labels)
 eff1 <- 0.93
 eff2 <- 0.97
 immune <- c(
-  "0-6 months" = 0,                     # retain the former <1 fully susceptible assumption
-  "6-12 months" = 0,                    # MMR dose 1 is due at 12-15 months
+  "0-6m" = 0.3,                    # unclear effect of maternal AB in post-eliminatin era; wane by 3 mo, not everyone vaccinates, 0.3 a guess for now
+  #https://publications.aap.org/pediatrics/article-abstract/144/6/e20190630/37957/Measles-Antibody-Levels-in-Young-Infants?redirectedFrom=fulltext
+  # retain the former <1 fully susceptible assumption
+  "6-12m" = 0,                    # MMR dose 1 is due at 12-15 months
   "1"     = 0.75 * eff1,                # ~75% have had dose 1 at some point during age 1
   "2-4"   = 0.90 * eff1,                # ~90% have >=1 dose by age 2 (NIS-Child)
   "5-17"  = 0.925 * eff2 + 0.035 * eff1,# ~92.5% kindergarten 2-dose coverage; ~3.5% with 1 dose
