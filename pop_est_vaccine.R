@@ -90,3 +90,6 @@ barplot(head(res$susceptible, -1) / 1e6, names.arg = head(res$bracket, -1),
 
 
 res
+
+# maternal antibodies: https://www.cidrap.umn.edu/sites/default/files/2026-11/Vaccine%20Integrity%20Project%20Special%20Report_%20Measles%20Zero%20Dose%20Vaccination_2.pdf
+# Infant measles parameters: https://publications.aap.org/aapnews/news/13890/Study-Infants-measles-protection-from-mothers?autologincheck=redirected

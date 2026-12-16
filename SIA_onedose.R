@@ -17,8 +17,8 @@ n_age <- length(age_upper)
 age_groups <- c(
   "<6 months", 
   "6–12 months", 
-  "1", "
-  2–4", 
+  "1",
+  "2–4",
   "5–17",
   "18–37", 
   "38–56", 
@@ -51,14 +51,23 @@ e_age
 i_age
 r_age
 
-# Scale rates from the worksheet's former 8,001-person initial population.
-reference_population <- 8001
-population_scale <- sum(population_by_age) / reference_population
+# Measles natural history. Simulation time is in years, so convert the
+# daily periods into rates per year.
+R0 <- 15
+latent_days <- 10
+infectious_days <- 8
+progression_rate <- 365 / latent_days   # ~36.5 per year
+recovery_rate <- 365 / infectious_days  # ~45.6 per year
 
-beta_mat <- matrix(1.8/ population_scale, n_age, n_age) # measles beta ~ 1.87.day 
-#(R0 * 1/gamma)
-beta_mat[juveniles, juveniles] <- 1.8 / population_scale
-beta_mat[adults, adults] <- 1.8 / population_scale
+# Transmission is density-dependent (lambda = beta_mat %*% I), so in a fully
+# susceptible population R0 = beta * N / recovery_rate. Mixing is uniform
+# across ages; replace beta_mat with a contact matrix to change that.
+beta <- R0 * recovery_rate / sum(population_by_age)
+beta_mat <- matrix(beta, n_age, n_age)
+
+# Births keep the youngest band at its starting size (about 1,060 per
+# 100,000 per year, close to the U.S. birth rate). Newborns enter S.
+births_per_year <- population_by_age[1] / age_width[1]
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
@@ -127,6 +136,7 @@ age_vaccination_model <- function(t, x, p, ...) {
   lambda <- beta_mat %*% i
   
   dsdt <- -lambda * s + aging_mat %*% s
+  dsdt[1] <- dsdt[1] + births
   dedt <- lambda * s + aging_mat %*% e - progression * e
   didt <- progression * e + aging_mat %*% i - recovery * i
   drdt <- aging_mat %*% r + recovery * i
@@ -218,7 +228,7 @@ routine_age_indices <- c(
 sia_years <- 0
 
 sia_min_age <- 38
-sia_max_age <- 57
+sia_max_age <- 68
 sia_target_coverage <- 0.7
 
 stopifnot(
@@ -227,17 +237,19 @@ stopifnot(
   sia_min_age <= sia_max_age
 )
 
-# # Create a vector of vaccination coverage rates by age group
+# Create a vector of SIA immunisation rates by age group. A campaign reaches
+# sia_target_coverage of susceptibles, and one dose protects
+# dose1_effectiveness of those reached.
 sia_coverage <- rep(0, n_age)
 sia_coverage[
   age_lower >= sia_min_age & age_upper <= sia_max_age
-] <- sia_target_coverage
+] <- sia_target_coverage * dose1_effectiveness
 
 vaccination_params <- list(
   beta_mat = beta_mat,
-  progression = 10,
-  recovery = 8,
-  births = 100 * population_scale,
+  progression = progression_rate,
+  recovery = recovery_rate,
+  births = births_per_year,
   aging_mat = aging_mat,
   s_index = s_age,
   e_index = e_age,
@@ -541,12 +553,12 @@ ggplot(
     linetype = "dashed",
     colour = "grey30"
   ) +
-  geom_line(linewidth = 1.5) +
+  geom_line(linewidth = 1.5, alpha = 0.6 ) +
   facet_wrap(~age_group, scales = "free_y", ncol = 1) +
   scale_colour_manual(
     values = c(
-      `Routine + SIA` = "#17643A",
-      `Routine only` = "#5B2C83"
+      `Routine + SIA` = "#b73779",
+      `Routine only` = "#51127c"
     )
   ) +
   labs(
@@ -563,10 +575,14 @@ ggplot(
 #' SIAs and RI + SIA having the original coverage.
 #' 
 
-initial_sia_params <- vaccination_params 
+# Start from zero coverage so the initial campaign reaches children only,
+# not the adult SIA age groups as well.
+initial_sia_target_coverage <- 0.8
+initial_sia_params <- vaccination_params
+initial_sia_params$sia_coverage <- rep(0, n_age)
 initial_sia_params$sia_coverage[
   age_lower >= 0 & age_upper <= 18
-] <- 0.8
+] <- initial_sia_target_coverage * dose1_effectiveness
 
 # apply initial campgian once before eith simulation
 initial_after_sia <-sia_event(0,initial_age, initial_sia_params)
