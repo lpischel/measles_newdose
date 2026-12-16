@@ -41,6 +41,43 @@ stopifnot(
   campaign[nrow(campaign), "cases_1"] < baseline[nrow(baseline), "cases_1"]
 )
 
+routine_age_index <- which(age_lower == 1)
+routine_test_params <- list(
+  beta_mat = matrix(0, n_age, n_age),
+  recovery = 0,
+  births = 100,
+  aging_mat = aging_mat,
+  s_index = s_age,
+  i_index = i_age,
+  r_index = r_age,
+  routine_coverage = 0.8,
+  routine_age_index = routine_age_index
+)
+birth_rates <- age_vaccination_model(
+  0, c(rep(0, n_age), rep(0, n_age), rep(0, n_age)), routine_test_params
+)[[1]]
+transition_state <- numeric(3 * n_age)
+transition_state[s_age[routine_age_index - 1]] <- 100
+routine_test_params$births <- 0
+transition_rates <- age_vaccination_model(
+  0, transition_state, routine_test_params
+)[[1]]
+transition_outflow <- -aging_mat[routine_age_index - 1, routine_age_index - 1] *
+  100
+stopifnot(
+  birth_rates[s_age[1]] == 100,
+  birth_rates[r_age[1]] == 0,
+  isTRUE(all.equal(
+    transition_rates[s_age[routine_age_index]],
+    0.2 * transition_outflow
+  )),
+  isTRUE(all.equal(
+    transition_rates[r_age[routine_age_index]],
+    0.8 * transition_outflow
+  )),
+  isTRUE(all.equal(sum(transition_rates), 0))
+)
+
 identical_scenarios <- cases_averted_by_age_band(routine_only, routine_only)
 stopifnot(
   nrow(cases_averted_by_age) == n_age,
