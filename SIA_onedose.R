@@ -15,8 +15,15 @@ age_lower <- c(0, head(age_upper, -1))
 age_width <- age_upper - age_lower
 n_age <- length(age_upper)
 age_groups <- c(
-  "<6 months", "6–12 months", "1", "2–4", "5–17",
-  "18–37", "38–56", "57–67", "68+"
+  "<6 months", 
+  "6–12 months", 
+  "1", "
+  2–4", 
+  "5–17",
+  "18–37", 
+  "38–56", 
+  "57–67",
+  "68+"
 )
 
 # Scale the estimated US age distribution and susceptibility to 100,000 people.
@@ -516,7 +523,7 @@ ggplot(
     colour = "grey30"
   ) +
   geom_line(linewidth = 1.5) +
-  facet_wrap(~age_group, scales = "free_y", ncol = 1) +
+  facet_wrap(~age_group, ncol = 1) +
   scale_colour_manual(
     values = c(
       `Routine + SIA` = "#17643A",
@@ -551,6 +558,7 @@ total_infectious_comparison$scenario <- factor(
     "Initial SIA + routine + SIA"
   )
 )
+
 # 
 # ggplot(
 #   total_infectious_comparison,
