@@ -6,25 +6,53 @@ birth_rates <- age_vaccination_model(
   0, numeric(4 * n_age), routine_test_params
 )[[1]]
 transition_state <- numeric(4 * n_age)
+routine_age_index <- routine_age_indices[["12_months"]]
 transition_state[s_age[routine_age_index - 1]] <- 100
 routine_test_params$births <- 0
-transition_rates <- age_vaccination_model(
+first_dose_rates <- age_vaccination_model(
   0, transition_state, routine_test_params
 )[[1]]
-transition_outflow <- -aging_mat[routine_age_index - 1, routine_age_index - 1] *
+first_dose_outflow <- -aging_mat[routine_age_index - 1, routine_age_index - 1] *
   100
+second_dose_age_index <- routine_age_indices[["5_years"]]
+second_dose_state <- numeric(4 * n_age)
+second_dose_state[s_age[second_dose_age_index - 1]] <- 210
+second_dose_state[r_age[second_dose_age_index - 1]] <- 90
+second_dose_rates <- age_vaccination_model(
+  0, second_dose_state, routine_test_params
+)[[1]]
+second_dose_outflow <- -aging_mat[
+  second_dose_age_index - 1, second_dose_age_index - 1
+] * 300
 stopifnot(
   birth_rates[s_age[1]] == vaccination_params$births,
   birth_rates[r_age[1]] == 0,
   isTRUE(all.equal(
-    transition_rates[s_age[routine_age_index]],
-    (1 - routine_coverage) * transition_outflow
+    routine_immunity_targets[["12_months"]],
+    0.75 * 0.93
   )),
   isTRUE(all.equal(
-    transition_rates[r_age[routine_age_index]],
-    routine_coverage * transition_outflow
+    first_dose_rates[s_age[routine_age_index]],
+    (1 - routine_immunity_targets[["12_months"]]) * first_dose_outflow
   )),
-  isTRUE(all.equal(sum(transition_rates), 0))
+  isTRUE(all.equal(
+    first_dose_rates[r_age[routine_age_index]],
+    routine_immunity_targets[["12_months"]] * first_dose_outflow
+  )),
+  isTRUE(all.equal(
+    routine_immunity_targets[["5_years"]],
+    0.925 * 0.97 + 0.035 * 0.93
+  )),
+  isTRUE(all.equal(
+    second_dose_rates[s_age[second_dose_age_index]],
+    (1 - routine_immunity_targets[["5_years"]]) * second_dose_outflow
+  )),
+  isTRUE(all.equal(
+    second_dose_rates[r_age[second_dose_age_index]],
+    routine_immunity_targets[["5_years"]] * second_dose_outflow
+  )),
+  isTRUE(all.equal(sum(first_dose_rates), 0)),
+  isTRUE(all.equal(sum(second_dose_rates), 0))
 )
 
 case_names <- paste0("cases_", seq_len(n_age))

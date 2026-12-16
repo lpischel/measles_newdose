@@ -61,6 +61,12 @@ infections and infections averted for routine vaccination versus routine plus
 SIA, both with and without the initial SIA campaign. These fractional model
 counts exclude the initially infectious person.
 
+In `SIA_onedose.R`, routine vaccination targets the population immunity
+assumptions at age 1 (75% one-dose coverage at 93% effectiveness) and age 5
+(92.5% two-dose coverage at 97% effectiveness plus 3.5% one-dose coverage).
+These doses apply to cohorts aging into those age bands during the simulation;
+the initial age-specific susceptibility is set separately.
+
 ## Population and immunity
 
 The default population has 100,000 people and an **illustrative**, approximate

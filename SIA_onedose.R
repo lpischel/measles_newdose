@@ -93,9 +93,9 @@ initial_age <- c(
 #'   (positions of each state in x), beta_mat (transmission rates between age
 #'   bands), progression (latent-to-infectious rate per year), recovery
 #'   (recovery rate per year), births (people born per year), aging_mat (rates
-#'   of movement between age bands, including deaths), routine_coverage
-#'   (the fraction immunised at 12 months), and routine_age_index (the index
-#'   of the age band starting at 12 months).
+#'   of movement between age bands, including deaths),
+#'   routine_immunity_targets (the target immune fractions at 12 months and
+#'   5 years), and routine_age_indices (the corresponding age-band indices).
 #' @param ... Additional arguments accepted for compatibility with deSolve;
 #'   not used here.
 #'
@@ -121,7 +121,8 @@ age_vaccination_model <- function(t, x, p, ...) {
   recovery <- p[["recovery"]]
   births <- p[["births"]]
   aging_mat <- p[["aging_mat"]]
-  routine_coverage <- p[["routine_coverage"]]
+  routine_immunity_targets <- p[["routine_immunity_targets"]]
+  routine_age_indices <- p[["routine_age_indices"]]
   
   lambda <- beta_mat %*% i
   
@@ -130,24 +131,31 @@ age_vaccination_model <- function(t, x, p, ...) {
   didt <- progression * e + aging_mat %*% i - recovery * i
   drdt <- aging_mat %*% r + recovery * i
   
-  # Apply routine vaccination to susceptible people aging into the
-  # one-year age band rather than to newborns.
-  if (routine_coverage > 0) {
-    routine_age_index <- p[["routine_age_index"]]
-    if (
-      length(routine_age_index) != 1 ||
-      !is.finite(routine_age_index) ||
-      routine_age_index != as.integer(routine_age_index) ||
-      routine_age_index < 2 ||
-      routine_age_index > length(s)
-    ) {
-      stop("routine_age_index must identify an age band after the first band.")
+  # Apply each dose as people age into its target band. Since vaccination
+  # status is not tracked, immunise enough susceptible entrants to reach the
+  # estimated total immune fraction for that age group.
+  for (dose in seq_along(routine_immunity_targets)) {
+    routine_age_index <- routine_age_indices[[dose]]
+    target_immunity <- routine_immunity_targets[[dose]]
+    if (target_immunity > 0) {
+      previous_age_index <- routine_age_index - 1
+      aging_rate <- -aging_mat[previous_age_index, previous_age_index]
+      susceptible_outflow <- max(0, aging_rate * s[previous_age_index])
+      immune_outflow <- aging_rate * r[previous_age_index]
+      total_outflow <- max(
+        0,
+        aging_rate * (
+          s[previous_age_index] + e[previous_age_index] +
+            i[previous_age_index] + r[previous_age_index]
+        )
+      )
+      immunised <- min(
+        susceptible_outflow,
+        max(0, target_immunity * total_outflow - immune_outflow)
+      )
+      dsdt[routine_age_index] <- dsdt[routine_age_index] - immunised
+      drdt[routine_age_index] <- drdt[routine_age_index] + immunised
     }
-    aging_outflow <- -aging_mat[routine_age_index - 1, routine_age_index - 1] *
-      s[routine_age_index - 1]
-    immunised <- routine_coverage * aging_outflow
-    dsdt[routine_age_index] <- dsdt[routine_age_index] - immunised
-    drdt[routine_age_index] <- drdt[routine_age_index] + immunised
   }
   
   # Return the ODEs in a list
@@ -192,8 +200,19 @@ sia_event <- function(t, x, p) {
 }
 
 end_year <- 180 / 365
-routine_coverage <- 0.75 # routine coverage 0.75 for 1 dose 
-routine_age_index <- which(age_lower == 1)
+
+dose1_effectiveness <- 0.93
+dose2_effectiveness <- 0.97
+routine_immunity_targets <- c(
+  "12_months" = 0.75 * dose1_effectiveness,
+  "5_years" = 0.925 * dose2_effectiveness + 0.035 * dose1_effectiveness
+)
+routine_age_indices <- c(
+  "12_months" = which(age_lower == 1),
+  "5_years" = which(age_lower == 5)
+)
+
+
 
 # Schedule the SIA at day 0; simulation times are measured in years.
 sia_years <- 0
@@ -224,8 +243,8 @@ vaccination_params <- list(
   e_index = e_age,
   i_index = i_age,
   r_index = r_age,
-  routine_coverage = routine_coverage,
-  routine_age_index = routine_age_index,
+  routine_immunity_targets = routine_immunity_targets,
+  routine_age_indices = routine_age_indices,
   sia_coverage = sia_coverage
 )
 
@@ -238,8 +257,12 @@ vaccination_params <- list(
 #'
 #' @param end_year Single positive, finite number giving the simulation
 #'   duration in years.
-#' @param routine_coverage Single proportion between 0 and 1 giving the
-#'   fraction of susceptible people immunised when they reach 12 months.
+#' @param routine_immunity_targets Numeric vector of two proportions between
+#'   0 and 1 giving target immunity at 12 months and 5 years. These targets
+#'   use the age-specific population assumptions: 75% one-dose coverage at
+#'   age 1, and 92.5% two-dose plus 3.5% one-dose coverage at age 5.
+#' @param routine_age_indices Age-band indices corresponding to the two
+#'   routine_immunity_targets.
 #' @param sia_coverage Numeric vector with one proportion between 0 and 1
 #'   per age band, giving the fraction of susceptibles immunised per campaign.
 #' @param sia_years Numeric vector of campaign years measured from simulation
@@ -253,12 +276,14 @@ vaccination_params <- list(
 #'   an error identifying the setting to fix; does not modify the settings.
 #' @examples
 #' validate_vaccination_settings(
-#'   end_year = 20, routine_coverage = 0.8,
+#'   end_year = 20, routine_immunity_targets = c(0.7, 0.93),
+#'   routine_age_indices = c(3, 5),
 #'   sia_coverage = rep(0.9, 30), sia_years = c(5, 10), n_age = 30
 #' )
 validate_vaccination_settings <- function(
     end_year,
-    routine_coverage,
+    routine_immunity_targets,
+    routine_age_indices,
     sia_coverage,
     sia_years,
     n_age
@@ -273,16 +298,26 @@ validate_vaccination_settings <- function(
     )
   }
   
-  # Routine vaccination uses one coverage value for people reaching 12 months.
-  if (!is.numeric(routine_coverage) || length(routine_coverage) != 1) {
-    stop("routine_coverage must be a single proportion, for example 0.8.")
+  # The two routine doses target immunity at 12 months and 5 years.
+  if (!is.numeric(routine_immunity_targets) ||
+      length(routine_immunity_targets) != 2) {
+    stop("routine_immunity_targets must contain two proportions.")
   }
-  if (!is.finite(routine_coverage)) {
-    stop("routine_coverage cannot be missing or infinite.")
+  if (!all(is.finite(routine_immunity_targets))) {
+    stop("routine_immunity_targets cannot contain missing or infinite values.")
   }
-  if (routine_coverage < 0 || routine_coverage > 1) {
+  if (!all(routine_immunity_targets >= 0 & routine_immunity_targets <= 1)) {
     stop(
-      "routine_coverage must be between 0 and 1 (not a percentage such as 80)."
+      "Every routine_immunity_targets value must be between 0 and 1."
+    )
+  }
+  if (!is.numeric(routine_age_indices) || length(routine_age_indices) != 2 ||
+      !all(is.finite(routine_age_indices)) ||
+      any(routine_age_indices != as.integer(routine_age_indices)) ||
+      any(routine_age_indices < 2 | routine_age_indices > n_age) ||
+      anyDuplicated(routine_age_indices)) {
+    stop(
+      "routine_age_indices must identify two distinct age bands after the first."
     )
   }
   
@@ -320,7 +355,8 @@ validate_vaccination_settings <- function(
 #' @param y Initial numeric vector of population counts, ordered as all
 #'   susceptible, exposed, infectious, and immune age bands.
 #' @param p Parameter list used by age_vaccination_model() and sia_event(),
-#'   including routine_coverage and the age-specific sia_coverage vector.
+#'   including the routine immunity targets and their age-band indices, plus
+#'   the age-specific sia_coverage vector.
 #' @param end_year Single positive, finite simulation duration in years.
 #' @param sia_years Numeric vector of campaign years between 0 and end_year,
 #'   including both endpoints. Defaults to numeric(0), meaning routine only.
@@ -347,7 +383,8 @@ simulate_age_vaccination <- function(
 ) {
   validate_vaccination_settings(
     end_year = end_year,
-    routine_coverage = p$routine_coverage,
+    routine_immunity_targets = p$routine_immunity_targets,
+    routine_age_indices = p$routine_age_indices,
     sia_coverage = p$sia_coverage,
     sia_years = sia_years,
     n_age = length(p$s_index)
