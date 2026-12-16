@@ -30,7 +30,6 @@ age_groups <- c(
 population_by_age <- res %>% filter(bracket != "Total") %>% pull(population) 
 
 
-
 table_susceptible_by_age <- res %>%
   filter(bracket != "Total") %>%
   pull(susceptible)
@@ -193,7 +192,7 @@ sia_event <- function(t, x, p) {
 }
 
 end_year <- 180 / 365
-routine_coverage <- 0.1
+routine_coverage <- 0.75 # routine coverage 0.75 for 1 dose 
 routine_age_index <- which(age_lower == 1)
 
 # Schedule the SIA at day 0; simulation times are measured in years.
@@ -571,7 +570,7 @@ ggplot(
     colour = "grey30"
   ) +
   geom_line(linewidth = 1.5) +
-  facet_wrap(~age_group, ncol = 1) +
+  facet_wrap(~age_group,scales= "free_y",  ncol = 1) +
   scale_colour_manual(
     values = c(
       `Routine + SIA` = "#17643A",
