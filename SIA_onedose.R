@@ -128,6 +128,14 @@ age_vaccination_model <- function(t, x, p, ...) {
   list(c(dsdt, dedt, didt, drdt))
 }
 
+# Track new infections by age at infection, excluding the initial infectious
+# seed, by integrating incidence alongside the population states.
+age_vaccination_model_with_cases <- function(t, x, p, ...) {
+  rates <- age_vaccination_model(t, x, p, ...)[[1]]
+  incidence <- (p$beta_mat %*% x[p$i_index]) * x[p$s_index]
+  list(c(rates, incidence))
+}
+
 #' Apply one age-specific SIA campaign
 #'
 #' Move a fraction of susceptible people in each age band into the immune
@@ -289,6 +297,8 @@ validate_vaccination_settings <- function(
 #' @param sia_years Numeric vector of campaign years between 0 and end_year,
 #'   including both endpoints. Defaults to numeric(0), meaning routine only.
 #'   Years are sorted and duplicates removed so each campaign runs once.
+#' @param track_cases If TRUE, append cumulative new infections by age at
+#'   infection, starting at zero and excluding initially infectious people.
 #'
 #' @details Uses fixed-step RK4 with internal steps of 0.005 years, matching
 #'   the JavaScript implementation. Output times are spaced 0.1 years apart,
@@ -298,12 +308,14 @@ validate_vaccination_settings <- function(
 #'   post-campaign counts when a campaign is scheduled at that endpoint.
 #'   Interior campaign rows show pre-campaign counts, following deSolve.
 #' @return A deSolve simulation matrix with a time column followed by
-#'   population counts in the same state order as y.
+#'   population counts in the same state order as y. When track_cases is TRUE,
+#'   cumulative infection columns cases_1, cases_2, and so on are appended.
 simulate_age_vaccination <- function(
     y,
     p,
     end_year,
-    sia_years = numeric(0)
+    sia_years = numeric(0),
+    track_cases = FALSE
 ) {
   validate_vaccination_settings(
     end_year = end_year,
@@ -312,6 +324,15 @@ simulate_age_vaccination <- function(
     sia_years = sia_years,
     n_age = length(p$s_index)
   )
+
+  if (!is.logical(track_cases) || length(track_cases) != 1 ||
+      is.na(track_cases)) {
+    stop("track_cases must be TRUE or FALSE.")
+  }
+  if (track_cases) {
+    case_names <- paste0("cases_", seq_along(p$s_index))
+    y <- c(y, setNames(rep(0, length(case_names)), case_names))
+  }
   
   campaign_times <- sort(unique(sia_years))
   
@@ -341,7 +362,11 @@ simulate_age_vaccination <- function(
   solution <- deSolve::ode(
     y = y,
     times = times,
-    func = age_vaccination_model,
+    func = if (track_cases) {
+      age_vaccination_model_with_cases
+    } else {
+      age_vaccination_model
+    },
     parms = p,
     events = events,
     method = "rk4",
@@ -375,14 +400,16 @@ simulate_age_vaccination <- function(
 routine_only <- simulate_age_vaccination(
   initial_age,
   vaccination_params,
-  end_year
+  end_year,
+  track_cases = TRUE
 )
 
 routine_and_sia <- simulate_age_vaccination(
   initial_age,
   vaccination_params,
   end_year,
-  sia_years
+  sia_years,
+  track_cases = TRUE
 )
 
 
@@ -482,14 +509,16 @@ initial_after_sia <-sia_event(0,initial_age, initial_sia_params)
 routine_only_initial_sia <- simulate_age_vaccination(
   initial_after_sia,
   vaccination_params,
-  end_year
+  end_year,
+  track_cases = TRUE
 )
 
 routine_and_sia_initial_sia <- simulate_age_vaccination(
   initial_after_sia,
   vaccination_params,
   end_year,
-  sia_years
+  sia_years,
+  track_cases = TRUE
 )
 
 initial_sia_comparison <- rbind(
@@ -576,7 +605,53 @@ total_infectious_comparison$scenario <- factor(
 # from https://training-measles-analytics.org/content/interactive-sessions/age-structured-interventions
 
 
-# create total infections table
+# Create a total infections table
+cases_averted_by_age_band <- function(baseline, intervention) {
+  case_names <- paste0("cases_", seq_len(n_age))
+  if (!all(case_names %in% colnames(baseline)) ||
+      !all(case_names %in% colnames(intervention))) {
+    stop("Both simulations must use track_cases = TRUE.")
+  }
+  if (
+    baseline[1, "time"] != intervention[1, "time"] ||
+    baseline[nrow(baseline), "time"] != intervention[nrow(intervention), "time"]
+  ) {
+    stop("Both simulations must cover the same time period.")
+  }
+
+  baseline_cases <- unname(baseline[nrow(baseline), case_names])
+  intervention_cases <- unname(intervention[nrow(intervention), case_names])
+  tibble(
+    age_group = age_groups,
+    baseline_infections = baseline_cases,
+    intervention_infections = intervention_cases,
+    infections_averted = baseline_cases - intervention_cases
+  )
+}
+
+routine_cases_by_age <- cases_averted_by_age_band(
+  routine_only,
+  routine_and_sia
+)
+initial_sia_cases_by_age <- cases_averted_by_age_band(
+  routine_only_initial_sia,
+  routine_and_sia_initial_sia
+)
+
+infections_by_age <- tibble(
+  age_group = age_groups,
+  routine_only_infections = routine_cases_by_age$baseline_infections,
+  routine_and_sia_infections = routine_cases_by_age$intervention_infections,
+  infections_averted = routine_cases_by_age$infections_averted,
+  initial_sia_routine_only_infections =
+    initial_sia_cases_by_age$baseline_infections,
+  initial_sia_routine_and_sia_infections =
+    initial_sia_cases_by_age$intervention_infections,
+  infections_averted_after_initial_sia =
+    initial_sia_cases_by_age$infections_averted
+)
+
+print(infections_by_age, n = n_age)
 
 
 

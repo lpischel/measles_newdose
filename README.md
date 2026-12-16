@@ -55,6 +55,12 @@ from reduced transmission. For another comparison, run both simulations with
 `track_cases = TRUE` and pass them to `cases_averted_by_age_band()`.
 Run the SIA checks with `Rscript tests/test_sia_cases.R`.
 
+`SIA_onedose.R` also creates and prints `infections_by_age`, a table of
+cumulative new infections by age group over its 180-day simulation. It includes
+infections and infections averted for routine vaccination versus routine plus
+SIA, both with and without the initial SIA campaign. These fractional model
+counts exclude the initially infectious person.
+
 ## Population and immunity
 
 The default population has 100,000 people and an **illustrative**, approximate
