@@ -49,7 +49,10 @@ pop$bracket <- factor(pop$bracket, levels = labels)
 eff1 <- 0.93
 eff2 <- 0.97
 immune <- c(
-  "0-6m" = 0.3,                    # unclear effect of maternal AB in post-eliminatin era; wane by 3 mo, not everyone vaccinates, 0.3 a guess for now
+  "0-6m" = 0.35,                    # unclear effect of maternal AB in 
+                                    #post-elimination era; wane by 3 mo, 
+                                    # not everyone vaccinates, 0.35  an estimate
+                                    # of average immunity from 0-6 mo 
   #https://publications.aap.org/pediatrics/article-abstract/144/6/e20190630/37957/Measles-Antibody-Levels-in-Young-Infants?redirectedFrom=fulltext
   # retain the former <1 fully susceptible assumption
   "6-12m" = 0,                    # MMR dose 1 is due at 12-15 months

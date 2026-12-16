@@ -7,25 +7,34 @@ library(tidyverse)
 
 theme_set (theme_minimal())
 
+# run pop_est_vaccine.R first 
+
 # create age groups by vaccination
 age_upper <- c(0.5, 1, 2, 5, 18, 38, 57, 68, 80)
 age_lower <- c(0, head(age_upper, -1))
 age_width <- age_upper - age_lower
 n_age <- length(age_upper)
 age_groups <- c(
-  "<6 months", "6–12 months", "1", "2–4", "5–17",
-  "18–37", "38–56", "57–67", "68+"
+  "<6 months", 
+  "6–12 months", 
+  "1", "
+  2–4", 
+  "5–17",
+  "18–37", 
+  "38–56", 
+  "57–67",
+  "68+"
 )
 
 # Scale the estimated US age distribution and susceptibility to 100,000 people.
-population_by_age <- c(
-  1809449, 1809449, 3642657, 11230312, 53529481,
-  92584081, 79609846, 45171283, 52398299
-)
-table_susceptible_by_age <- c(
-  1809449, 1809449, 1101904, 1830541, 3757770,
-  7406726, 5572689, 2258564, 523983
-)
+population_by_age <- res %>% filter(bracket != "Total") %>% pull(population) 
+
+
+table_susceptible_by_age <- res %>%
+  filter(bracket != "Total") %>%
+  pull(susceptible)
+
+
 population_scaling_factor <- 100000 / sum(population_by_age)
 population_by_age <- population_by_age * population_scaling_factor
 table_susceptible_by_age <- table_susceptible_by_age * population_scaling_factor
@@ -191,6 +200,7 @@ sia_event <- function(t, x, p) {
 }
 
 end_year <- 180 / 365
+
 dose1_effectiveness <- 0.93
 dose2_effectiveness <- 0.97
 routine_immunity_targets <- c(
@@ -201,6 +211,8 @@ routine_age_indices <- c(
   "12_months" = which(age_lower == 1),
   "5_years" = which(age_lower == 5)
 )
+
+
 
 # Schedule the SIA at day 0; simulation times are measured in years.
 sia_years <- 0
@@ -595,7 +607,7 @@ ggplot(
     colour = "grey30"
   ) +
   geom_line(linewidth = 1.5) +
-  facet_wrap(~age_group, scales = "free_y", ncol = 1) +
+  facet_wrap(~age_group,scales= "free_y",  ncol = 1) +
   scale_colour_manual(
     values = c(
       `Routine + SIA` = "#17643A",
@@ -630,6 +642,7 @@ total_infectious_comparison$scenario <- factor(
     "Initial SIA + routine + SIA"
   )
 )
+
 # 
 # ggplot(
 #   total_infectious_comparison,
