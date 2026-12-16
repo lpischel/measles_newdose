@@ -7,20 +7,23 @@ library(tidyverse)
 
 theme_set (theme_minimal())
 
-# create age groups by vaccination 
-age_upper <- c(1, 2, 5, 18, 38, 57, 68, 80)
+# create age groups by vaccination
+age_upper <- c(0.5, 1, 2, 5, 18, 38, 57, 68, 80)
 age_lower <- c(0, head(age_upper, -1))
 age_width <- age_upper - age_lower
 n_age <- length(age_upper)
-age_groups <- c("<1", "1", "2–4", "5–17", "18–37", "38–56", "57–67", "68+")
+age_groups <- c(
+  "<6 months", "6–12 months", "1", "2–4", "5–17",
+  "18–37", "38–56", "57–67", "68+"
+)
 
 # Scale the estimated US age distribution and susceptibility to 100,000 people.
 population_by_age <- c(
-  3618898, 3642657, 11230312, 53529481,
+  1809449, 1809449, 3642657, 11230312, 53529481,
   92584081, 79609846, 45171283, 52398299
 )
 table_susceptible_by_age <- c(
-  3618898, 1101904, 1830541, 3757770,
+  1809449, 1809449, 1101904, 1830541, 3757770,
   7406726, 5572689, 2258564, 523983
 )
 population_scaling_factor <- 100000 / sum(population_by_age)
@@ -463,9 +466,9 @@ ggplot(
   theme(legend.position = "top")
 
 
-#' update initial vaccine timing so that both RI and RI + SIA start with a single
-#' SIA with 80% coverage for children between 0 and 15 years wtih all subsequent
-#' SIAs and RI + SIA having the original coverage
+#' Update initial vaccine timing so that both RI and RI + SIA start with a single
+#' SIA with 80% coverage for children between 0 and 17 years, with all subsequent
+#' SIAs and RI + SIA having the original coverage.
 #' 
 
 initial_sia_params <- vaccination_params 
