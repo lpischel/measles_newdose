@@ -252,7 +252,7 @@ sia_event <- function(t, x, p) {
   x
 }
 
-end_year <- 180 / 365
+end_year <- 2  # years
 
 dose1_effectiveness <- 0.93
 dose2_effectiveness <- 0.97
@@ -459,7 +459,7 @@ simulate_age_vaccination <- function(
   # Create a vector of times to simulate and return in a deSolve object,
   # ensuring all SIA campaign times are included
   times <- sort(unique(c(
-    seq(0, end_year, by = 0.1),
+    seq(0, end_year, by = 7 / 365),  # weekly output
     end_year,
     campaign_times
   )))
@@ -801,11 +801,11 @@ ggplot(plot_df, aes(age_group, infections, fill = scenario)) +
   geom_col(position = position_dodge(width = 0.8), width = 0.75) +
   scale_fill_manual(values = c("Routine only" = "#5B2C83", "Routine + SIA" = "#B73779")) +
   labs(x = NULL, y = "Infections per 100,000", fill = NULL,
-       title = "Infections by age at infection, per 100,000 (180 days)") +
+       title = paste0("Infections by age at infection, per 100,000 (", end_year, " years)")) +
   theme_minimal(base_size = 13) +
   theme(legend.position = "bottom", panel.grid.major.x = element_blank())
 
-sum(infections_by_age$infections_averted)  # total averted (~292)
+sum(infections_by_age$infections_averted)  # total averted 
 
 
 
