@@ -7,6 +7,8 @@ library(tidyverse)
 
 theme_set (theme_minimal())
 
+# run pop_est_vaccine.R first 
+
 # create age groups by vaccination
 age_upper <- c(0.5, 1, 2, 5, 18, 38, 57, 68, 80)
 age_lower <- c(0, head(age_upper, -1))
@@ -18,14 +20,15 @@ age_groups <- c(
 )
 
 # Scale the estimated US age distribution and susceptibility to 100,000 people.
-population_by_age <- c(
-  1809449, 1809449, 3642657, 11230312, 53529481,
-  92584081, 79609846, 45171283, 52398299
-)
-table_susceptible_by_age <- c(
-  1809449, 1809449, 1101904, 1830541, 3757770,
-  7406726, 5572689, 2258564, 523983
-)
+population_by_age <- res %>% filter(bracket != "Total") %>% pull(population) 
+
+
+
+table_susceptible_by_age <- res %>%
+  filter(bracket != "Total") %>%
+  pull(susceptible)
+
+
 population_scaling_factor <- 100000 / sum(population_by_age)
 population_by_age <- population_by_age * population_scaling_factor
 table_susceptible_by_age <- table_susceptible_by_age * population_scaling_factor
