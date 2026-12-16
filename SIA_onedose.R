@@ -43,10 +43,10 @@ r_age
 reference_population <- 8001
 population_scale <- sum(population_by_age) / reference_population
 
-beta_mat <- matrix(1.7/ population_scale, n_age, n_age) # measles beta ~ 1.87.day 
+beta_mat <- matrix(1.8/ population_scale, n_age, n_age) # measles beta ~ 1.87.day 
 #(R0 * 1/gamma)
-beta_mat[juveniles, juveniles] <- 2.0 / population_scale
-beta_mat[adults, adults] <- 1.6 / population_scale
+beta_mat[juveniles, juveniles] <- 1.8 / population_scale
+beta_mat[adults, adults] <- 1.8 / population_scale
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
