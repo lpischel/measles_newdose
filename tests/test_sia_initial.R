@@ -7,14 +7,18 @@ for (expr in expressions) {
 }
 
 original_population <- c(
-  3618898, 3642657, 11230312, 53529481,
+  1809449, 1809449, 3642657, 11230312, 53529481,
   92584081, 79609846, 45171283, 52398299
 )
 original_susceptible <- c(
-  3618898, 1101904, 1830541, 3757770,
+  1809449, 1809449, 1101904, 1830541, 3757770,
   7406726, 5572689, 2258564, 523983
 )
 stopifnot(
+  n_age == 9,
+  identical(age_groups[1:2], c("<6 months", "6–12 months")),
+  isTRUE(all.equal(age_upper[1:2], c(0.5, 1))),
+  isTRUE(all.equal(age_width[1:2], c(0.5, 0.5))),
   isTRUE(all.equal(sum(initial_age), 100000)),
   isTRUE(all.equal(population_by_age / sum(population_by_age),
                    original_population / sum(original_population))),
