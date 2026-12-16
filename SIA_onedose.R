@@ -59,11 +59,54 @@ infectious_days <- 8
 progression_rate <- 365 / latent_days   # ~36.5 per year
 recovery_rate <- 365 / infectious_days  # ~45.6 per year
 
-# Transmission is density-dependent (lambda = beta_mat %*% I), so in a fully
-# susceptible population R0 = beta * N / recovery_rate. Mixing is uniform
-# across ages; replace beta_mat with a contact matrix to change that.
-beta <- R0 * recovery_rate / sum(population_by_age)
-beta_mat <- matrix(beta, n_age, n_age)
+# --- Age mixing --------------------------------------------------------------
+# Contacts per day by age come from the POLYMOD survey (Mossong et al. 2008,
+# bundled with socialmixr), reweighted to the 2025 U.S. population and made
+# reciprocal (total contacts from group a to b equal those from b to a).
+# POLYMOD records age in whole years, so the two infant bands share the
+# under-1 row, and contacts with under-1s are split between them by population.
+library(socialmixr)
+use_contact_matrix <- TRUE  # FALSE gives uniform mixing, as before
+
+contact_age_limits <- c(0, 1, 2, 5, 18, 38, 57, 68)
+us_single_year_pop <- aggregate(POPESTIMATE2025 ~ AGE, data = pop, FUN = sum)
+names(us_single_year_pop) <- c("lower.age.limit", "population")
+
+set.seed(20251)  # missing contact ages are sampled
+polymod_us <- suppressMessages(contact_matrix(
+  polymod,
+  survey.pop = us_single_year_pop,
+  age.limits = contact_age_limits,
+  symmetric = TRUE,
+  missing.contact.age = "sample",
+  weigh.dayofweek = TRUE
+))$matrix
+
+# Expand the 8 POLYMOD groups to the model's 9 bands (rows: the person
+# making contacts; columns: the age of the person contacted).
+band_to_contact_group <- c(1, 1, 2:8)
+contact_mat <- polymod_us[band_to_contact_group, band_to_contact_group]
+infant_share <- population_by_age[1:2] / sum(population_by_age[1:2])
+contact_mat[, 1:2] <- sweep(contact_mat[, 1:2], 2, infant_share, "*")
+dimnames(contact_mat) <- list(age_groups, age_groups)
+
+if (!use_contact_matrix) {
+  contact_mat[,] <- matrix(population_by_age, n_age, n_age, byrow = TRUE) /
+    sum(population_by_age)
+}
+
+# Force of infection on band a: q * sum_b contact_mat[a, b] * I_b / N_b, so
+# beta_mat[a, b] = q * contact_mat[a, b] / N_b (lambda = beta_mat %*% I).
+# The next-generation matrix is K[a, b] = beta_mat[a, b] * N_a / recovery,
+# and q is set so its largest eigenvalue (R0, fully susceptible) is 15.
+next_generation_R <- function(beta_mat, susceptible, recovery) {
+  max(Re(eigen(beta_mat * susceptible / recovery, only.values = TRUE)$values))
+}
+unscaled_beta <- sweep(contact_mat, 2, population_by_age, "/")
+transmission_prob <- R0 / next_generation_R(
+  unscaled_beta, population_by_age, recovery_rate
+)
+beta_mat <- transmission_prob * unscaled_beta
 
 # Births keep the youngest band at its starting size (about 1,060 per
 # 100,000 per year, close to the U.S. birth rate). Newborns enter S.
@@ -488,6 +531,19 @@ routine_and_sia <- simulate_age_vaccination(
   sia_years,
   track_cases = TRUE
 )
+
+# Effective R at the start of each scenario: the largest eigenvalue of the
+# next-generation matrix using the susceptibles left after any day-0 SIA.
+effective_R_start <- c(
+  routine_only = next_generation_R(
+    beta_mat, initial_age[s_age], recovery_rate
+  ),
+  routine_and_sia = next_generation_R(
+    beta_mat, sia_event(0, initial_age, vaccination_params)[s_age],
+    recovery_rate
+  )
+)
+print(round(effective_R_start, 2))
 
 
 # Display each model band using its source table's age-group label.
