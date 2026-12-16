@@ -38,6 +38,23 @@ not necessarily the average of stochastic simulations.
 
 Run the checks with `Rscript tests/test_model.R`.
 
+## SIA cases averted
+
+`measles_one_dose.R` requires the R packages `deSolve`, `ggplot2`, and `tibble`.
+After running `source("measles_one_dose.R")`, `cases_averted_by_age` contains
+the cumulative infections in each model age band for routine vaccination alone
+and routine vaccination plus the scheduled SIAs, and their difference. Age
+bands include the lower bound and exclude the upper bound. Counts are by age at
+infection, cover the full simulation, exclude initially infectious people, and
+can be fractional. A negative difference means more infections in the SIA
+scenario over the chosen period.
+
+These are total cases averted in each age band, not indirect effects alone:
+the model does not track vaccination status or distinguish direct protection
+from reduced transmission. For another comparison, run both simulations with
+`track_cases = TRUE` and pass them to `cases_averted_by_age_band()`.
+Run the SIA checks with `Rscript tests/test_sia_cases.R`.
+
 ## Population and immunity
 
 The default population has 100,000 people and an **illustrative**, approximate
