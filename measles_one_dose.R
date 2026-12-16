@@ -34,7 +34,8 @@ initial_age <- c(
 #' Calculate rates of change in the age-structured SIR model
 #'
 #' Describe transmission, recovery, ageing, and births between campaigns.
-#' Routine vaccination directs immunised births into R rather than S.
+#' Routine vaccination immunises susceptible people as they enter the
+#' one-year age band.
 #' R represents immunity from either recovery or vaccination.
 #'
 #' @param t Current simulation time in years, supplied by deSolve.
@@ -44,8 +45,9 @@ initial_age <- c(
 #' @param p Parameter list containing s_index, i_index, and r_index (positions
 #'   of each state in x), beta_mat (transmission rates between age bands),
 #'   recovery (recovery rate per year), births (people born per year), and
-#'   aging_mat (rates of movement between age bands, including deaths), and
-#'   routine_coverage (the fraction of births successfully immunised).
+#'   aging_mat (rates of movement between age bands, including deaths),
+#'   routine_coverage (the fraction immunised at 12 months), and
+#'   routine_age_index (the index of the age band starting at 12 months).
 #' @param ... Additional arguments accepted for compatibility with deSolve;
 #'   not used here.
 #'
@@ -76,10 +78,25 @@ age_vaccination_model <- function(t, x, p, ...) {
   didt <- lambda * s + aging_mat %*% i - recovery * i
   drdt <- aging_mat %*% r + recovery * i
   
-  # Routine vaccination continues between and during campaigns and affects
-  # where births are directed
-  dsdt[1] <- dsdt[1] + births * (1 - routine_coverage)
-  drdt[1] <- drdt[1] + births * routine_coverage
+  # Apply routine vaccination to susceptible people aging into the
+  # one-year age band rather than to newborns.
+  if (routine_coverage > 0) {
+    routine_age_index <- p[["routine_age_index"]]
+    if (
+      length(routine_age_index) != 1 ||
+      !is.finite(routine_age_index) ||
+      routine_age_index != as.integer(routine_age_index) ||
+      routine_age_index < 2 ||
+      routine_age_index > length(s)
+    ) {
+      stop("routine_age_index must identify an age band after the first band.")
+    }
+    aging_outflow <- -aging_mat[routine_age_index - 1, routine_age_index - 1] *
+      s[routine_age_index - 1]
+    immunised <- routine_coverage * aging_outflow
+    dsdt[routine_age_index] <- dsdt[routine_age_index] - immunised
+    drdt[routine_age_index] <- drdt[routine_age_index] + immunised
+  }
   
   # Return the ODEs in a list
   list(c(dsdt, didt, drdt))
@@ -123,6 +140,7 @@ sia_event <- function(t, x, p) {
 
 end_year <- 100
 routine_coverage <- 0.1
+routine_age_index <- which(age_lower == 1)
 
 # Run SIA campaigns every 5 years until the end of the simulation
 sia_years <- seq(3, end_year, by = 5)
@@ -152,6 +170,7 @@ vaccination_params <- list(
   i_index = i_age,
   r_index = r_age,
   routine_coverage = routine_coverage,
+  routine_age_index = routine_age_index,
   sia_coverage = sia_coverage
 )
 
@@ -165,7 +184,7 @@ vaccination_params <- list(
 #' @param end_year Single positive, finite number giving the simulation
 #'   duration in years.
 #' @param routine_coverage Single proportion between 0 and 1 giving the
-#'   fraction of births successfully immunised through routine vaccination.
+#'   fraction of susceptible people immunised when they reach 12 months.
 #' @param sia_coverage Numeric vector with one proportion between 0 and 1
 #'   per age band, giving the fraction of susceptibles immunised per campaign.
 #' @param sia_years Numeric vector of campaign years measured from simulation
@@ -199,7 +218,7 @@ validate_vaccination_settings <- function(
     )
   }
   
-  # Routine vaccination uses one coverage value for all births.
+  # Routine vaccination uses one coverage value for people reaching 12 months.
   if (!is.numeric(routine_coverage) || length(routine_coverage) != 1) {
     stop("routine_coverage must be a single proportion, for example 0.8.")
   }

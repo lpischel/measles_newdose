@@ -1,5 +1,32 @@
 source("SIA_onedose.R")
 
+routine_test_params <- vaccination_params
+routine_test_params$beta_mat[,] <- 0
+birth_rates <- age_vaccination_model(
+  0, numeric(4 * n_age), routine_test_params
+)[[1]]
+transition_state <- numeric(4 * n_age)
+transition_state[s_age[routine_age_index - 1]] <- 100
+routine_test_params$births <- 0
+transition_rates <- age_vaccination_model(
+  0, transition_state, routine_test_params
+)[[1]]
+transition_outflow <- -aging_mat[routine_age_index - 1, routine_age_index - 1] *
+  100
+stopifnot(
+  birth_rates[s_age[1]] == vaccination_params$births,
+  birth_rates[r_age[1]] == 0,
+  isTRUE(all.equal(
+    transition_rates[s_age[routine_age_index]],
+    (1 - routine_coverage) * transition_outflow
+  )),
+  isTRUE(all.equal(
+    transition_rates[r_age[routine_age_index]],
+    routine_coverage * transition_outflow
+  )),
+  isTRUE(all.equal(sum(transition_rates), 0))
+)
+
 case_names <- paste0("cases_", seq_len(n_age))
 solutions <- list(
   routine_only,
