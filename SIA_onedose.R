@@ -735,5 +735,21 @@ infections_by_age <- tibble(
 
 print(infections_by_age, n = n_age)
 
+plot_df <- infections_by_age |>
+  select(age_group, `Routine only` = routine_only_infections,
+         `Routine + SIA` = routine_and_sia_infections) |>
+  pivot_longer(-age_group, names_to = "scenario", values_to = "infections") |>
+  mutate(age_group = factor(age_group, levels = age_groups))
+
+ggplot(plot_df, aes(age_group, infections, fill = scenario)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.75) +
+  scale_fill_manual(values = c("Routine only" = "#5B2C83", "Routine + SIA" = "#B73779")) +
+  labs(x = NULL, y = "Infections per 100,000", fill = NULL,
+       title = "Infections by age at infection, per 100,000 (180 days)") +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "bottom", panel.grid.major.x = element_blank())
+
+sum(infections_by_age$infections_averted)  # total averted (~292)
+
 
 
