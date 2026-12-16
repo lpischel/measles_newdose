@@ -12,9 +12,9 @@ head(pop)
 pop <- subset(pop, SEX == 0 & AGE != 999, select = c(AGE, POPESTIMATE2025))
 
 # Age brackets follow vaccination history (birth years are for ages on July 1, 2025)
-breaks <- c(0, 1, 2, 5, 18, 38, 57, 68, Inf)
+breaks <- c(1, 2, 5, 18, 38, 57, 68, Inf)
 
-labels <- c("<1",      # too young for MMR (first dose is due at 12-15 months)
+labels <- c("0-6 months", "6-12 months",
             "1",       # first dose being given during this year
             "2-4",     # 1 dose expected
             "5-17",    # 2 doses expected (school-entry requirement)
@@ -22,14 +22,35 @@ labels <- c("<1",      # too young for MMR (first dose is due at 12-15 months)
             "38-56",   # born 1969-1989: mostly 1 dose, some catch-up
             "57-67",   # born 1957-1968: mix of early vaccine and natural infection
             "68+")     # born before 1957: presumed immune (CDC), via natural infection
-pop$bracket <- cut(pop$AGE, breaks = breaks, labels = labels, right = FALSE)
+pop$bracket <- as.character(cut(
+  pop$AGE, breaks = breaks, labels = labels[-c(1, 2)], right = FALSE
+))
+
+# Census reports infants as one annual age; split that estimate evenly into
+# two six-month bands, assigning any remainder to the older band.
+under_one <- pop[pop$AGE == 0, c("AGE", "POPESTIMATE2025")]
+if (nrow(under_one) != 1L) {
+  stop("Expected exactly one Census population row for AGE 0.")
+}
+first_six_months <- floor(under_one$POPESTIMATE2025 / 2)
+infants <- data.frame(
+  AGE = c(0, 0),
+  POPESTIMATE2025 = c(
+    first_six_months,
+    under_one$POPESTIMATE2025 - first_six_months
+  ),
+  bracket = labels[1:2]
+)
+pop <- rbind(pop[pop$AGE != 0, ], infants)
+pop$bracket <- factor(pop$bracket, levels = labels)
 
 # --- Immunity assumptions (share of each bracket that is immune) -------------
 # MMR effectiveness: 1 dose ~93%, 2 doses ~97% (CDC)
 eff1 <- 0.93
 eff2 <- 0.97
 immune <- c(
-  "<1"    = 0,                          # treated as fully susceptible (maternal antibody wanes by ~6 months)
+  "0-6 months" = 0,                     # retain the former <1 fully susceptible assumption
+  "6-12 months" = 0,                    # MMR dose 1 is due at 12-15 months
   "1"     = 0.75 * eff1,                # ~75% have had dose 1 at some point during age 1
   "2-4"   = 0.90 * eff1,                # ~90% have >=1 dose by age 2 (NIS-Child)
   "5-17"  = 0.925 * eff2 + 0.035 * eff1,# ~92.5% kindergarten 2-dose coverage; ~3.5% with 1 dose
