@@ -98,4 +98,7 @@ res
 # est vaccine coverage 91-93% since 2000 https://immunizationdata.who.int/global/wiise-detail-page/measles-vaccination-coverage?CODE=USA&ANTIGEN=MCV1&YEAR=
 
 
-# Guides: https://www.nature.com/articles/s41467-025-63710-w?fromPaywallRec=false
+# Guides: 
+# UK https://www.nature.com/articles/s41467-025-63710-w?fromPaywallRec=false
+
+# Optimal age: https://pubmed.ncbi.nlm.nih.gov/39548065/
