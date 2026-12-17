@@ -38,18 +38,15 @@ table_susceptible_by_age <- res %>%
 population_scaling_factor <- 100000 / sum(population_by_age)
 population_by_age <- population_by_age * population_scaling_factor
 table_susceptible_by_age <- table_susceptible_by_age * population_scaling_factor
-recovered_by_age <- population_by_age - table_susceptible_by_age
-
-s_age <- seq_len(n_age)
-e_age <- n_age + s_age
-i_age <- 2 * n_age + s_age
-r_age <- 3 * n_age + s_age
-juveniles <- which(age_upper <= 18)
-adults <- which(age_lower >= 18)
-
-e_age
-i_age
-r_age
+# Columns cross total doses (0, 1, 2+) with routine doses (0, 1, 2+).
+state_indices <- function(state) {
+  matrix((state - 1) * 9 * n_age + seq_len(9 * n_age), nrow = n_age)
+}
+s_age <- state_indices(1)
+e_age <- state_indices(2)
+i_age <- state_indices(3)
+r_age <- state_indices(4)
+m_age <- state_indices(5)
 
 # Measles natural history. Simulation time is in years, so convert the
 # daily periods into rates per year.
@@ -108,164 +105,169 @@ transmission_prob <- R0 / next_generation_R(
 )
 beta_mat <- transmission_prob * unscaled_beta
 
-# Births keep the youngest band at its starting size (about 1,060 per
-# 100,000 per year, close to the U.S. birth rate). Newborns enter S.
+# Births keep the youngest band at its starting size.
 births_per_year <- population_by_age[1] / age_width[1]
 
 aging_mat <- diag(-1 / age_width)
 aging_mat[row(aging_mat) - col(aging_mat) == 1] <-
   1 / head(age_width, -1)
 
-# Preserve the worksheet's one infectious seed and count it within the
-# susceptible total for its age group.
-initial_infectious_by_age <- numeric(n_age)
-initial_infectious_by_age[6] <- 1
-initial_susceptible_by_age <- table_susceptible_by_age
-initial_susceptible_by_age[6] <- initial_susceptible_by_age[6] - 1
-
-initial_age <- c(
-  S = initial_susceptible_by_age,
-  E = rep(0, n_age),
-  I = initial_infectious_by_age,
-  R = recovered_by_age
+# Illustrative baseline dose histories consistent with pop_est_vaccine.R.
+# These are not individual-level estimates or fitted coverage.
+dose1_effectiveness <- 0.93
+dose2_effectiveness <- 0.97
+initial_one_dose <- c(0, 0, 0.75, 0.90, 0.035, 0.035, 0.925, 0.925, 0)
+initial_two_dose <- c(0, 0, 0, 0, 0.925, 0.925, 0, 0, 0)
+initial_dose_shares <- cbind(
+  1 - initial_one_dose - initial_two_dose,
+  initial_one_dose,
+  initial_two_dose
+)
+# Assign any additional immunity across the remaining nonimmune population.
+initialize_population <- function(population, susceptible, dose_shares,
+                                  dose_effectiveness, scaling_factor, indices,
+                                  seed_age = 6) {
+  n <- length(population)
+  initial <- numeric(45 * n)
+  maternal <- numeric(n)
+  maternal[1] <- population[1] - susceptible[1]
+  initial[indices$M[, 1]] <- maternal
+  for (a in seq_len(n)) {
+    dose_population <- population[a] * dose_shares[a, ]
+    dose_population[1] <- dose_population[1] - maternal[a]
+    if (any(dose_population < 0)) {
+      stop("Initial maternal protection exceeds the zero-dose population.")
+    }
+    vaccine_susceptible <- dose_population * c(1, 1 - dose_effectiveness)
+    difference <- susceptible[a] - sum(vaccine_susceptible)
+    if (difference > 0.51 * scaling_factor + 1e-8) {
+      stop("Initial dose histories imply more immunity than the population table.")
+    }
+    susceptible_doses <- if (sum(vaccine_susceptible) == 0 &&
+                             susceptible[a] == 0) {
+      numeric(3)
+    } else if (difference > 0) {
+      # The source table rounds susceptible counts to whole people.
+      if (sum(dose_population - vaccine_susceptible) == 0) {
+        stop("Initial susceptible count exceeds the population.")
+      }
+      vaccine_susceptible + difference *
+        (dose_population - vaccine_susceptible) /
+        sum(dose_population - vaccine_susceptible)
+    } else {
+      vaccine_susceptible * susceptible[a] / sum(vaccine_susceptible)
+    }
+    initial[indices$S[a, c(1, 5, 9)]] <- susceptible_doses
+    initial[indices$R[a, c(1, 5, 9)]] <- dose_population - susceptible_doses
+  }
+  # Seed one infection proportionally across dose histories.
+  if (sum(initial[indices$S[seed_age, ]]) < 1) {
+    stop("The seed age band must contain at least one susceptible person.")
+  }
+  seed <- initial[indices$S[seed_age, ]] /
+    sum(initial[indices$S[seed_age, ]])
+  initial[indices$S[seed_age, ]] <- initial[indices$S[seed_age, ]] - seed
+  initial[indices$I[seed_age, ]] <- seed
+  initial
+}
+initial_age <- initialize_population(
+  population_by_age, table_susceptible_by_age, initial_dose_shares,
+  c(dose1_effectiveness, dose2_effectiveness), population_scaling_factor,
+  list(S = s_age, E = e_age, I = i_age, R = r_age, M = m_age)
 )
 
-#' Calculate rates of change in the age-structured SEIR model
-#'
-#' Describe transmission, latent progression, recovery, ageing, and births
-#' between campaigns. Routine vaccination immunises susceptible people as
-#' they enter the one-year age band. R represents immunity from either
-#' recovery or vaccination.
-#'
-#' @param t Current simulation time in years, supplied by deSolve.
-#'   The rates do not depend explicitly on time.
-#' @param x Numeric vector of population counts, ordered as all susceptible
-#'   age bands, then all exposed, infectious, and immune age bands.
-#' @param p Parameter list containing s_index, e_index, i_index, and r_index
-#'   (positions of each state in x), beta_mat (transmission rates between age
-#'   bands), progression (latent-to-infectious rate per year), recovery
-#'   (recovery rate per year), births (people born per year), aging_mat (rates
-#'   of movement between age bands, including deaths),
-#'   routine_immunity_targets (the target immune fractions at 12 months and
-#'   5 years), and routine_age_indices (the corresponding age-band indices).
-#' @param ... Additional arguments accepted for compatibility with deSolve;
-#'   not used here.
-#'
-#' @details Campaign transfers are handled separately by sia_event().
-#' @return A list containing one numeric vector of rates of change in people
-#'   per year, in the same order as x. This is the format deSolve expects
-#'   from an ODE function, not a completed simulation.
+# Routine eligibility is tracked separately from total recorded doses so a
+# campaign does not cancel routine vaccination.
 age_vaccination_model <- function(t, x, p, ...) {
-  # Unpack all states from the vector using the relevant indices
-  s_index <- p[["s_index"]]
-  e_index <- p[["e_index"]]
-  i_index <- p[["i_index"]]
-  r_index <- p[["r_index"]]
-  
-  s <- x[s_index]
-  e <- x[e_index]
-  i <- x[i_index]
-  r <- x[r_index]
-  
-  # Unpack parameters
-  beta_mat <- p[["beta_mat"]]
-  progression <- p[["progression"]]
-  recovery <- p[["recovery"]]
-  births <- p[["births"]]
-  aging_mat <- p[["aging_mat"]]
-  routine_immunity_targets <- p[["routine_immunity_targets"]]
-  routine_age_indices <- p[["routine_age_indices"]]
-  
-  lambda <- beta_mat %*% i
-  
-  dsdt <- -lambda * s + aging_mat %*% s
-  dsdt[1] <- dsdt[1] + births
-  dedt <- lambda * s + aging_mat %*% e - progression * e
-  didt <- progression * e + aging_mat %*% i - recovery * i
-  drdt <- aging_mat %*% r + recovery * i
-  
-  # Apply each dose as people age into its target band. Since vaccination
-  # status is not tracked, immunise enough susceptible entrants to reach the
-  # estimated total immune fraction for that age group.
-  for (dose in seq_along(routine_immunity_targets)) {
-    routine_age_index <- routine_age_indices[[dose]]
-    target_immunity <- routine_immunity_targets[[dose]]
-    if (target_immunity > 0) {
-      previous_age_index <- routine_age_index - 1
-      aging_rate <- -aging_mat[previous_age_index, previous_age_index]
-      susceptible_outflow <- max(0, aging_rate * s[previous_age_index])
-      immune_outflow <- aging_rate * r[previous_age_index]
-      total_outflow <- max(
-        0,
-        aging_rate * (
-          s[previous_age_index] + e[previous_age_index] +
-            i[previous_age_index] + r[previous_age_index]
-        )
-      )
-      immunised <- min(
-        susceptible_outflow,
-        max(0, target_immunity * total_outflow - immune_outflow)
-      )
-      dsdt[routine_age_index] <- dsdt[routine_age_index] - immunised
-      drdt[routine_age_index] <- drdt[routine_age_index] + immunised
+  indices <- p$state_indices
+  states <- lapply(indices, function(index) matrix(x[index], nrow = p$n_age))
+  s <- states$S
+  e <- states$E
+  i <- states$I
+  r <- states$R
+  m <- states$M
+  lambda <- as.vector(p$beta_mat %*% rowSums(i))
+  incidence <- s * lambda
+  rates <- list(
+    S = p$aging_mat %*% s - incidence + p$maternal_waning_rate * m,
+    E = p$aging_mat %*% e + incidence - p$progression * e,
+    I = p$aging_mat %*% i + p$progression * e - p$recovery * i,
+    R = p$aging_mat %*% r + p$recovery * i,
+    M = p$aging_mat %*% m - p$maternal_waning_rate * m
+  )
+  rates$M[1, 1] <- rates$M[1, 1] + p$births * p$maternal_birth_fraction
+  rates$S[1, 1] <- rates$S[1, 1] + p$births * (1 - p$maternal_birth_fraction)
+
+  for (j in seq_along(p$routine_age_indices)) {
+    age <- p$routine_age_indices[j]
+    rate <- -p$aging_mat[age - 1, age - 1] * p$routine_uptake[j]
+    routine_doses <- p$routine_previous_doses[j]
+    for (total_doses in 0:2) {
+      from <- routine_doses * 3 + total_doses + 1
+      to <- (routine_doses + 1) * 3 + min(total_doses + 1, 2) + 1
+      for (state in names(states)) {
+        vaccinated <- rate * states[[state]][age - 1, from]
+        rates[[state]][age, from] <- rates[[state]][age, from] - vaccinated
+        rates[[state]][age, to] <- rates[[state]][age, to] + vaccinated
+        if (state == "S" && total_doses < 2) {
+          protected <- vaccinated * p$dose_response[total_doses + 1]
+          rates$S[age, to] <- rates$S[age, to] - protected
+          rates$R[age, to] <- rates$R[age, to] + protected
+        }
+      }
     }
   }
-  
-  # Return the ODEs in a list
-  list(c(dsdt, dedt, didt, drdt))
+  list(unlist(rates, use.names = FALSE))
 }
 
 # Track new infections by age at infection, excluding the initial infectious
 # seed, by integrating incidence alongside the population states.
 age_vaccination_model_with_cases <- function(t, x, p, ...) {
   rates <- age_vaccination_model(t, x, p, ...)[[1]]
-  incidence <- (p$beta_mat %*% x[p$i_index]) * x[p$s_index]
+  s <- matrix(x[p$state_indices$S], nrow = p$n_age)
+  i <- matrix(x[p$state_indices$I], nrow = p$n_age)
+  incidence <- as.vector(p$beta_mat %*% rowSums(i)) * rowSums(s)
   list(c(rates, incidence))
 }
 
 #' Apply one age-specific SIA campaign
 #'
-#' Move a fraction of susceptible people in each age band into the immune
-#' state instantaneously. Infectious and already immune people are unchanged,
-#' and the total population in each age band is conserved.
-#'
-#' @param t Campaign time in years, supplied by deSolve. The same coverage
-#'   is applied at every scheduled campaign, regardless of t.
-#' @param x Numeric vector of population counts immediately before the
-#'   campaign, ordered as susceptible, exposed, infectious, and immune age
-#'   bands.
-#' @param p Parameter list containing s_index and r_index (positions of the
-#'   susceptible and immune age bands in x) and sia_coverage (one proportion
-#'   between 0 and 1 per age band; zero means that band is not targeted).
-#'
-#' @return Numeric vector of population counts immediately after the
-#'   campaign, with the same length and ordering as x.
+#' Coverage is applied to every disease state, not just susceptible people.
 sia_event <- function(t, x, p) {
-  s_index <- p[["s_index"]]
-  r_index <- p[["r_index"]]
-  
-  sia_coverage <- p[["sia_coverage"]]
-  immunised <- sia_coverage * x[s_index]
-  x[s_index] <- x[s_index] - immunised
-  x[r_index] <- x[r_index] + immunised
-  
+  for (routine_doses in 0:2) {
+    for (total_doses in 1:0) {
+      from <- routine_doses * 3 + total_doses + 1
+      to <- from + 1
+      for (state in names(p$state_indices)) {
+        index <- p$state_indices[[state]]
+        vaccinated <- p$sia_coverage * x[index[, from]]
+        x[index[, from]] <- x[index[, from]] - vaccinated
+        x[index[, to]] <- x[index[, to]] + vaccinated
+        if (state == "S") {
+          protected <- vaccinated * p$dose_response[total_doses + 1]
+          x[index[, to]] <- x[index[, to]] - protected
+          x[p$state_indices$R[, to]] <-
+            x[p$state_indices$R[, to]] + protected
+        }
+      }
+    }
+  }
   x
 }
 
 end_year <- 2  # years
 
-dose1_effectiveness <- 0.93
-dose2_effectiveness <- 0.97
-routine_immunity_targets <- c(
-  "12_months" = 0.75 * dose1_effectiveness,
-  "5_years" = 0.925 * dose2_effectiveness + 0.035 * dose1_effectiveness
-)
-routine_age_indices <- c(
-  "12_months" = which(age_lower == 1),
-  "5_years" = which(age_lower == 5)
-)
-
-
+# Conditional response among first-dose failures, assuming all-or-nothing
+# vaccine protection and 97% overall protection after two doses.
+dose_response <- c(dose1_effectiveness,
+                   (dose2_effectiveness - dose1_effectiveness) /
+                     (1 - dose1_effectiveness))
+routine_age_indices <- match(c(1, 2, 5), age_lower)
+routine_previous_doses <- c(0, 0, 1)
+# Conditional uptake among eligible entrants at ages 1, 2, and 5.
+routine_uptake <- c(0.75, 0.60, 0.925)
+maternal_birth_fraction <- 0.8
+maternal_waning_rate <- 4  # per year; illustrative, not fitted
 
 # Schedule the SIA at day 0; simulation times are measured in years.
 sia_years <- 0
@@ -280,13 +282,11 @@ stopifnot(
   sia_min_age <= sia_max_age
 )
 
-# Create a vector of SIA immunisation rates by age group. A campaign reaches
-# sia_target_coverage of susceptibles, and one dose protects
-# dose1_effectiveness of those reached.
+# Coverage is the fraction reached, independent of vaccine response.
 sia_coverage <- rep(0, n_age)
 sia_coverage[
   age_lower >= sia_min_age & age_upper <= sia_max_age
-] <- sia_target_coverage * dose1_effectiveness
+] <- sia_target_coverage
 
 vaccination_params <- list(
   beta_mat = beta_mat,
@@ -294,11 +294,13 @@ vaccination_params <- list(
   recovery = recovery_rate,
   births = births_per_year,
   aging_mat = aging_mat,
-  s_index = s_age,
-  e_index = e_age,
-  i_index = i_age,
-  r_index = r_age,
-  routine_immunity_targets = routine_immunity_targets,
+  n_age = n_age,
+  state_indices = list(S = s_age, E = e_age, I = i_age, R = r_age, M = m_age),
+  maternal_birth_fraction = maternal_birth_fraction,
+  maternal_waning_rate = maternal_waning_rate,
+  dose_response = dose_response,
+  routine_uptake = routine_uptake,
+  routine_previous_doses = routine_previous_doses,
   routine_age_indices = routine_age_indices,
   sia_coverage = sia_coverage
 )
@@ -312,14 +314,10 @@ vaccination_params <- list(
 #'
 #' @param end_year Single positive, finite number giving the simulation
 #'   duration in years.
-#' @param routine_immunity_targets Numeric vector of two proportions between
-#'   0 and 1 giving target immunity at 12 months and 5 years. These targets
-#'   use the age-specific population assumptions: 75% one-dose coverage at
-#'   age 1, and 92.5% two-dose plus 3.5% one-dose coverage at age 5.
-#' @param routine_age_indices Age-band indices corresponding to the two
-#'   routine_immunity_targets.
+#' @param routine_uptake Conditional vaccination proportions at each age.
+#' @param routine_age_indices Age-band indices for the routine doses.
 #' @param sia_coverage Numeric vector with one proportion between 0 and 1
-#'   per age band, giving the fraction of susceptibles immunised per campaign.
+#'   per age band, giving the fraction reached per campaign.
 #' @param sia_years Numeric vector of campaign years measured from simulation
 #'   start. Every year must be between 0 and end_year, including both endpoints.
 #'   Use numeric(0) for no campaigns. Duplicate years are allowed here;
@@ -329,19 +327,17 @@ vaccination_params <- list(
 #'
 #' @return NULL when the checked settings are valid. Otherwise, stops with
 #'   an error identifying the setting to fix; does not modify the settings.
-#' @examples
-#' validate_vaccination_settings(
-#'   end_year = 20, routine_immunity_targets = c(0.7, 0.93),
-#'   routine_age_indices = c(3, 5),
-#'   sia_coverage = rep(0.9, 30), sia_years = c(5, 10), n_age = 30
-#' )
 validate_vaccination_settings <- function(
     end_year,
-    routine_immunity_targets,
+    routine_uptake,
     routine_age_indices,
+    routine_previous_doses,
     sia_coverage,
     sia_years,
-    n_age
+    n_age,
+    dose_response,
+    maternal_birth_fraction,
+    maternal_waning_rate
 ) {
   # The simulation needs one positive end year.
   if (!is.numeric(end_year) || length(end_year) != 1) {
@@ -353,27 +349,36 @@ validate_vaccination_settings <- function(
     )
   }
   
-  # The two routine doses target immunity at 12 months and 5 years.
-  if (!is.numeric(routine_immunity_targets) ||
-      length(routine_immunity_targets) != 2) {
-    stop("routine_immunity_targets must contain two proportions.")
+  if (!is.numeric(routine_uptake) || !length(routine_uptake) ||
+      any(!is.finite(routine_uptake)) ||
+      any(routine_uptake < 0 | routine_uptake > 1)) {
+    stop("routine_uptake must contain proportions between 0 and 1.")
   }
-  if (!all(is.finite(routine_immunity_targets))) {
-    stop("routine_immunity_targets cannot contain missing or infinite values.")
-  }
-  if (!all(routine_immunity_targets >= 0 & routine_immunity_targets <= 1)) {
-    stop(
-      "Every routine_immunity_targets value must be between 0 and 1."
-    )
-  }
-  if (!is.numeric(routine_age_indices) || length(routine_age_indices) != 2 ||
+  if (!is.numeric(routine_age_indices) ||
+      length(routine_age_indices) != length(routine_uptake) ||
       !all(is.finite(routine_age_indices)) ||
       any(routine_age_indices != as.integer(routine_age_indices)) ||
-      any(routine_age_indices < 2 | routine_age_indices > n_age) ||
-      anyDuplicated(routine_age_indices)) {
-    stop(
-      "routine_age_indices must identify two distinct age bands after the first."
-    )
+      any(routine_age_indices < 2 | routine_age_indices > n_age)) {
+    stop("routine_age_indices must identify age bands after the first.")
+  }
+  if (!is.numeric(routine_previous_doses) ||
+      length(routine_previous_doses) != length(routine_uptake) ||
+      any(!is.finite(routine_previous_doses)) ||
+      any(!routine_previous_doses %in% c(0, 1))) {
+    stop("routine_previous_doses must contain 0 or 1 for each routine dose.")
+  }
+  if (!is.numeric(dose_response) || length(dose_response) != 2 ||
+      any(!is.finite(dose_response)) ||
+      any(dose_response < 0 | dose_response > 1)) {
+    stop("dose_response must contain two probabilities.")
+  }
+  if (!is.numeric(maternal_birth_fraction) ||
+      length(maternal_birth_fraction) != 1 ||
+      !is.finite(maternal_birth_fraction) ||
+      maternal_birth_fraction < 0 || maternal_birth_fraction > 1 ||
+      !is.numeric(maternal_waning_rate) || length(maternal_waning_rate) != 1 ||
+      !is.finite(maternal_waning_rate) || maternal_waning_rate < 0) {
+    stop("Invalid maternal immunity parameters.")
   }
   
   # Each age band needs its own SIA coverage, including zero for untargeted bands.
@@ -407,10 +412,9 @@ validate_vaccination_settings <- function(
 #' deSolve. Routine vaccination operates throughout the simulation;
 #' scheduled SIAs are additional instantaneous events.
 #'
-#' @param y Initial numeric vector of population counts, ordered as all
-#'   susceptible, exposed, infectious, and immune age bands.
+#' @param y Initial population counts, stratified by disease state and dose.
 #' @param p Parameter list used by age_vaccination_model() and sia_event(),
-#'   including the routine immunity targets and their age-band indices, plus
+#'   including routine uptake and its age-band indices, plus
 #'   the age-specific sia_coverage vector.
 #' @param end_year Single positive, finite simulation duration in years.
 #' @param sia_years Numeric vector of campaign years between 0 and end_year,
@@ -420,7 +424,7 @@ validate_vaccination_settings <- function(
 #'   infection, starting at zero and excluding initially infectious people.
 #'
 #' @details Uses fixed-step RK4 with internal steps of 0.005 years, matching
-#'   the JavaScript implementation. Output times are spaced 0.1 years apart,
+#'   the JavaScript implementation. Output times are spaced one week apart,
 #'   with end_year and all campaign years added to ensure campaigns occur
 #'   at their specified times.
 #'   Endpoint campaigns are applied explicitly: the first and last rows show
@@ -438,11 +442,15 @@ simulate_age_vaccination <- function(
 ) {
   validate_vaccination_settings(
     end_year = end_year,
-    routine_immunity_targets = p$routine_immunity_targets,
+    routine_uptake = p$routine_uptake,
     routine_age_indices = p$routine_age_indices,
+    routine_previous_doses = p$routine_previous_doses,
     sia_coverage = p$sia_coverage,
     sia_years = sia_years,
-    n_age = length(p$s_index)
+    n_age = p$n_age,
+    dose_response = p$dose_response,
+    maternal_birth_fraction = p$maternal_birth_fraction,
+    maternal_waning_rate = p$maternal_waning_rate
   )
 
   if (!is.logical(track_cases) || length(track_cases) != 1 ||
@@ -450,7 +458,7 @@ simulate_age_vaccination <- function(
     stop("track_cases must be TRUE or FALSE.")
   }
   if (track_cases) {
-    case_names <- paste0("cases_", seq_along(p$s_index))
+    case_names <- paste0("cases_", seq_len(p$n_age))
     y <- c(y, setNames(rep(0, length(case_names)), case_names))
   }
   
@@ -536,10 +544,17 @@ routine_and_sia <- simulate_age_vaccination(
 # next-generation matrix using the susceptibles left after any day-0 SIA.
 effective_R_start <- c(
   routine_only = next_generation_R(
-    beta_mat, initial_age[s_age], recovery_rate
+    beta_mat, rowSums(matrix(initial_age[s_age], nrow = n_age)), recovery_rate
   ),
   routine_and_sia = next_generation_R(
-    beta_mat, sia_event(0, initial_age, vaccination_params)[s_age],
+    beta_mat,
+    rowSums(matrix(
+      if (0 %in% sia_years) {
+        sia_event(0, initial_age, vaccination_params)[s_age]
+      } else {
+        initial_age[s_age]
+      }, nrow = n_age
+    )),
     recovery_rate
   )
 )
@@ -568,7 +583,7 @@ infectious_by_age <- function(solution, scenario) {
     indices <- plot_age_groups[[age_group]]
     tibble(
       time = solution[, "time"],
-      infectious = rowSums(solution[, 1 + i_age[indices], drop = FALSE]),
+      infectious = rowSums(solution[, 1 + i_age[indices, ], drop = FALSE]),
       age_group = factor(age_group, levels = names(plot_age_groups)),
       scenario = scenario
     )
@@ -627,7 +642,7 @@ ggplot(
 
 
 #' Update initial vaccine timing so that both RI and RI + SIA start with a single
-#' SIA with 80% coverage for children between 0 and 17 years, with all subsequent
+#' SIA with 80% coverage for children between 1 and 17 years, with all subsequent
 #' SIAs and RI + SIA having the original coverage.
 #' 
 
@@ -637,8 +652,8 @@ initial_sia_target_coverage <- 0.8
 initial_sia_params <- vaccination_params
 initial_sia_params$sia_coverage <- rep(0, n_age)
 initial_sia_params$sia_coverage[
-  age_lower >= 0 & age_upper <= 18
-] <- initial_sia_target_coverage * dose1_effectiveness
+  age_lower >= 1 & age_upper <= 18
+] <- initial_sia_target_coverage
 
 # apply initial campgian once before eith simulation
 initial_after_sia <-sia_event(0,initial_age, initial_sia_params)
@@ -687,7 +702,7 @@ ggplot(
     )
   ) +
   labs(
-    subtitle = "Both strategies begin with an 80% SIA for ages 0–17",
+    subtitle = "Both strategies begin with an 80% SIA for ages 1–17",
     x = "Years since simulation start",
     y = "Number infectious",
     colour = "Vaccination strategy",
